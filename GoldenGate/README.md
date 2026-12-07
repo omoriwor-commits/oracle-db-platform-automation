@@ -31,4 +31,4 @@ The physical standby `PRDST` is maintained by **Data Guard**, not GoldenGate. Th
 
 ## Related incidents
 
-- [OGG-05310 — SQL Server 2025 compatibility](../Oracle-DBA/docs/incidents/ogg-05310-sqlserver-2025-2026-11-14.md) — GoldenGate 23.26.1 rejected SQL Server 2025; SQL Server 2022 is the planned target.
+- [OGG-05310 — SQL Server 2025 compatibility](../Oracle-DBA/docs/incidents/ogg-05310-sqlserver-2025-2026-11-14.md) — GoldenGate 23.26.1 rejected SQL Server 2025, so I installed SQL Server 2022 on my local desktop instead. It has been replicating since November 21.

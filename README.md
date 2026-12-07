@@ -18,6 +18,10 @@ Oracle 19c PRIMARY (PRODBHR) ──redo──> Data Guard physical standby (PRDS
 
 On November 21 I committed INSERT, UPDATE and DELETE on `HOLA.TEST1` and confirmed each change in Oracle 26ai and SQL Server. The final DELETE also showed on the standby, and Data Guard Broker reported SUCCESS.
 
+On November 25 the Extract stalled. I restarted it from its saved checkpoint, and the missing test row then reached SQL Server. I also added `CHILDREN_NAMES` to the SQL Server route and confirmed a five-row update on both targets. The cause of the stall is still unconfirmed.
+
+SQL Server 2022 runs on my local desktop. I first tried SQL Server 2025, but GoldenGate 23.26.1 doesn't support it ([OGG-05310 incident](Oracle-DBA/docs/incidents/ogg-05310-sqlserver-2025-2026-11-14.md)). My earlier Azure SQL Server 2022 environment was retired when the free tier expired.
+
 [Runbook](GoldenGate/runbooks/oracle19c-dataguard-to-oracle26ai-and-sqlserver2022.md) · [Incident register](Oracle-Database-Platform-Automation/incident-reports/2026-11-18-21-goldengate-mssql-implementation.md) · [Validation record](Oracle-Database-Platform-Automation/validation/2026-11-21-one-to-many-cdc-evidence.md)
 
 **Next:** controlled Replicat and tunnel failure tests, a full reboot test, and an SCN-consistent reload of the SQL Server target.

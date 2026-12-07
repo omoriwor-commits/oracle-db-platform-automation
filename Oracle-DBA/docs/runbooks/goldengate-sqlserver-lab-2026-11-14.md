@@ -1,5 +1,7 @@
 # Oracle Database Platform Automation — GoldenGate SQL Server Lab Runbook
 
+> **Superseded (updated December 2026).** This page records my November 14 attempt to use SQL Server 2025 as a local GoldenGate target, which GoldenGate 23.26.1 rejected with `OGG-05310`. I then installed SQL Server 2022 on my local desktop, and it has been replicating since November 21. The working setup is in the [Oracle 19c → Oracle 26ai and SQL Server 2022 runbook](../../../GoldenGate/runbooks/oracle19c-dataguard-to-oracle26ai-and-sqlserver2022.md). I've kept this page unchanged below as the record of the failed attempt.
+
 ## Summary
 
 - Goal: Replicate Oracle data to SQL Server through GoldenGate Microservices.
@@ -8,7 +10,7 @@
 - Next step: Evaluate a supported SQL Server 2022 target; no end-to-end CDC has been verified for this local test.
 - Lesson: Verify the GoldenGate/target compatibility matrix before installing.
 
-Scope: This is a separate local test against SQL Server 2025. I completed an Oracle-to-SQL Server 2022 replication project through a GoldenGate hub on Azure and retired that environment after the free-tier period expired. That project is separate from this local test. Its completion and retirement are recorded here from my project history; public supporting evidence and a project link are not yet available in this repository.
+Scope: This is a separate local test against SQL Server 2025. I completed an Oracle-to-SQL Server 2022 replication project through a GoldenGate hub on Azure and retired that environment after the free-tier period expired. That project is separate from this local test. That project is documented in [enterprise-multicloud-database-platform-lab](https://github.com/omoriwor-commits/enterprise-multicloud-database-platform-lab).
 
 **Baseline date:** 2026-11-14  
 **Status (2026-11-14 checkpoint):** SQL Server 2025 TCP, ODBC authentication, SQL authorization, GoldenGate deployment process environment and DB credential registration verified. **GoldenGate-native connection failed with OGG-05310 because SQL Server 2025 (17.0.1155) is unsupported by installed GoldenGate 23.26.1.0.1.** Replicat not configured or started. SQL Server 2022 is a proposed remediation, not installed.  
@@ -28,7 +30,7 @@ Scope: This is a separate local test against SQL Server 2025. I completed an Ora
 | Component | Host/address | Notes |
 |---|---|---|
 | Oracle GoldenGate Linux for SQL Server | `stb23ai`, `192.168.4.114/24` (`enp0s3`) | Secondary IPv4 `10.0.3.15/24` (`enp0s8`) observed, DHCP |
-| SQL Server 2025 desktop | `DESKTOP-7A1862B`, Wi-Fi `192.168.4.32` | Other adapters `192.168.56.1`, VPN interfaces; Wi-Fi chosen for test |
+| SQL Server 2025 desktop | `<sqlserver-desktop>`, Wi-Fi `192.168.4.32` | Other adapters `192.168.56.1`, VPN interfaces; Wi-Fi chosen for test |
 | SQL Server TCP endpoint | `192.168.4.32:1433` | Default `MSSQLSERVER` service; listening on `0.0.0.0` and `::` |
 | Windows browser host | Separate Windows machine | Connects to GoldenGate through SSH port forwarding, not directly via Linux loopback |
 | Existing Oracle GoldenGate deployment | `DEP2` | Locally observed service ports `127.0.0.1:7830–7833` |
@@ -189,7 +191,7 @@ curl.exe --noproxy "*" -sS -o NUL -w "HTTP %{http_code}\n" http://127.0.0.1:1784
 
 ## 5. SQL Server 2025 target: inventory and network proof
 
-SQL Server computer: `DESKTOP-7A1862B`; SQL Server product build `17.0.1155.3` = SQL Server 2025; edition **Standard Developer Edition (64-bit)**; instance service `MSSQLSERVER` running. `MSSQLFDLauncher` also observed running.
+SQL Server computer: `<sqlserver-desktop>`; SQL Server product build `17.0.1155.3` = SQL Server 2025; edition **Standard Developer Edition (64-bit)**; instance service `MSSQLSERVER` running. `MSSQLFDLauncher` also observed running.
 
 Windows PowerShell verification on **SQL Server desktop**, not tunnel PC:
 
