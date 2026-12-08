@@ -49,6 +49,3 @@ Completed:
 - Branch protection: evidence pending.
 - Budget alerts: current OCI/Azure confirmation pending.
 - Secret scan output: retained execution output still to publish; the earlier scan statement above is a reported action, not a complete history audit.
-
-### Interview story
--
