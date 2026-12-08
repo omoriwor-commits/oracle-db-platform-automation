@@ -7,7 +7,7 @@ Phase 0 sets the ground rules before any automation work: where the project live
 | Criterion | Status | Evidence |
 |---|---|---|
 | Repository exists and `main` is protected | In progress | Repo renamed to `oracle-db-platform-automation` (Oct 2026). Branch protection evidence still to add |
-| README describes the project goal and Architecture v1 | Done | [Project README](../README.md#architecture-v1) |
+| README describes the project goal and Architecture v1 | Done | [Project README](../README.md#architecture-v1-historical-cloud-lab) |
 | Roadmap committed | Done | [ROADMAP.md](../ROADMAP.md) |
 | Security rules committed | Done | [security-rules.md](security-rules.md) |
 | Naming standards committed | Done | [naming-standards.md](naming-standards.md) |
