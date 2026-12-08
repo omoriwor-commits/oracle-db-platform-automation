@@ -356,9 +356,6 @@ Completed:
 - Screenshots:
 - Runbook:
 - Architecture update:
-
-### Interview story
--
 ```
 
 ---
