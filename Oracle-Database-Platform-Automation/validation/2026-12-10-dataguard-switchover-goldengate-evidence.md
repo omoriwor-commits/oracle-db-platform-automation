@@ -8,7 +8,7 @@ In my self-directed lab, I switched the Oracle 19c primary role from `PRODB` to 
 
 | Area | Result |
 |---|---|
-| Outcome | Planned round trip completed: switchover to PRDST and switchback to PRODB. Replication to both targets resumed from the saved checkpoint, and every test change was applied once on each target with zero discards. |
+| Outcome | I completed the planned round trip: switchover to PRDST and switchback to PRODB. Replication to both targets resumed from the saved checkpoint, and every test change was applied once on each target with zero discards. |
 | Data Guard | Broker switchover and switchback in Maximum Availability, prechecked with `VALIDATE DATABASE VERBOSE` |
 | GoldenGate | Integrated Extract recovered on the new primary. The Oracle Replicat and the SQL Server distribution path resumed. |
 | Problems solved | Credential still pointing at the old primary (ORA-01033), GoldenGate replication disabled on the new primary (OGG-00303 / OGG-01668), missing privilege for the parameter change (ORA-01031) |
@@ -23,15 +23,15 @@ This run used the groups EXTNEW, REPNEW, DISTMSNEW and REPMNEW. Earlier records 
 
 ## Prechecks and role change
 
-1. In DGMGRL, `SHOW CONFIGURATION;` identified PRODB as primary and PRDST as physical standby. `VALIDATE DATABASE VERBOSE prdst;` reported readiness, no gap, zero measured transport and apply lag, and sufficient standby redo logs in both directions.
-2. `SWITCHOVER TO prodb;` returned ORA-16558 because PRODB still held the primary role. Broker confirmed the role stayed on PRODB.
-3. `SWITCHOVER TO prdst;` succeeded. The subsequent configuration showed PRDST primary, PRODB physical standby, Maximum Availability, and SUCCESS. SQL*Plus confirmed PRDST was PRIMARY and READ WRITE. Its database name still displayed as PRODB, so DB_UNIQUE_NAME distinguished the members.
+1. In DGMGRL, I ran `SHOW CONFIGURATION;`, which showed PRODB as primary and PRDST as physical standby. I then ran `VALIDATE DATABASE VERBOSE prdst;`. It reported the standby ready for switchover, with no gap, zero transport and apply lag, and enough standby redo logs in both directions.
+2. I first ran `SWITCHOVER TO prodb;`. Broker returned ORA-16558 because PRODB was already the primary, and it left the configuration unchanged.
+3. I then ran `SWITCHOVER TO prdst;`, and it succeeded. The configuration showed PRDST as primary, PRODB as physical standby, Maximum Availability, and SUCCESS. In SQL*Plus I confirmed PRDST was PRIMARY and READ WRITE. Its database name still showed as PRODB, so I used DB_UNIQUE_NAME to tell the two apart.
 
 ## Capture recovery
 
-1. The existing SRC19CROOT credential still pointed at the former primary. A fresh DBLOGIN returned ORA-01033. I changed the existing alias to the PRDST root service, verified DBLOGIN, and confirmed the original integrated outbound server SCNs were visible.
-2. Admin Client acknowledged START, but EXTNEW returned to STOPPED. `VIEW REPORT EXTNEW` showed OGG-00303 and OGG-01668. The report identified ENABLE_GOLDENGATE_REPLICATION as disabled on PRDST.
-3. An initial parameter change from the GoldenGate database session returned ORA-01031. I confirmed `CDB$ROOT`, the new primary role, and SPFILE usage, then made the change as SYSDBA on the new primary.
+1. My existing SRC19CROOT credential still pointed at the former primary, so a fresh DBLOGIN returned ORA-01033. I changed the existing alias to the PRDST root service, verified DBLOGIN, and confirmed the original integrated outbound server SCNs were visible.
+2. I started EXTNEW. Admin Client accepted the command, but the Extract went back to STOPPED. I checked `VIEW REPORT EXTNEW` and found OGG-00303 and OGG-01668, with ENABLE_GOLDENGATE_REPLICATION disabled on PRDST.
+3. My first attempt to change the parameter from the GoldenGate database session returned ORA-01031. I confirmed `CDB$ROOT`, the new primary role, and SPFILE usage, then made the change as SYSDBA on the new primary.
 
    ```sql
    SHOW CON_NAME
@@ -76,7 +76,7 @@ After returning the primary role to PRODB, I ran three separately committed oper
 | Trail read checkpoint | xn000000003, RBA 3038 | mn000000003, RBA 3082 |
 | Source CSN reported | High watermark 20165942 | Last committed transaction 20165942 |
 
-REPNEW also reported one insert, one update, and one delete with zero discards in its hourly window starting at 10:00 AM Central. The cumulative counters on both branches are consistent with the earlier forward-switchover insert (ID 900202) plus the three switchback changes. The SQL Server counts corroborate the switchback DML alongside the final row query. The individual intermediate values were observed directly on Oracle 26ai. The two byte offsets are positions in separate trails.
+REPNEW also reported one insert, one update and one delete, with zero discards, in its hourly window starting at 10:00 AM Central. The cumulative counts on both branches match what I ran: the earlier switchover insert (ID 900202) plus the three switchback changes. On Oracle 26ai I checked each value as it changed. On SQL Server I checked the final state directly, and the Replicat counts show the insert and update were applied too. The two RBA values are positions in separate trails, so they aren't meant to match.
 
 ## What I learned
 
@@ -86,6 +86,6 @@ REPNEW also reported one insert, one update, and one delete with zero discards i
 
 ## Scope and next tests
 
-The evidence covers the planned round trip, manual GoldenGate reconnection, checkpoint recovery, and the TEST1 checks described above. Unplanned failover, automatic service relocation, and all-workload reconciliation remain separate tests. Original screenshots are retained privately. This public record preserves the observed results without raw screenshots or connection details.
+This record covers the planned round trip, the manual GoldenGate reconnection, checkpoint recovery, and the TEST1 checks above. Unplanned failover, automatic service relocation and full-workload reconciliation are my next tests. I've kept the original screenshots private and left connection details out of this public record.
 
 [Original implementation runbook](../../GoldenGate/runbooks/oracle19c-dataguard-to-oracle26ai-and-sqlserver2022.md) · [November 21 DML evidence](2026-11-21-one-to-many-cdc-evidence.md)
