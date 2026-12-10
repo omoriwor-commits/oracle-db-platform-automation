@@ -4,10 +4,22 @@
 
 In my self-directed lab, I switched the Oracle 19c primary role from `PRODB` to `PRDST`, recovered GoldenGate capture from its saved checkpoint, and verified a committed insert on both targets. The setup is **one-to-many and unidirectional**. The Oracle 19c → Oracle 26ai branch is homogeneous. The Oracle 19c → SQL Server 2022 branch is heterogeneous. Data Guard separately transports redo to the physical standby.
 
+## At a glance
+
+| Area | Result |
+|---|---|
+| Outcome | Planned role change completed. Replication to both targets resumed from the saved checkpoint, and the test row arrived exactly once on each target. |
+| Data Guard | Broker switchover in Maximum Availability, prechecked with `VALIDATE DATABASE VERBOSE` |
+| GoldenGate | Integrated Extract recovered on the new primary. The Oracle Replicat and the SQL Server distribution path resumed. |
+| Problems solved | Credential still pointing at the old primary (ORA-01033), GoldenGate replication disabled on the new primary (OGG-00303 / OGG-01668), missing privilege for the parameter change (ORA-01031) |
+| Validated on | Oracle AI Database 26ai and SQL Server 2022 |
+
 | Route | Validated path |
 |---|---|
 | Oracle 26ai | New Oracle 19c primary → Integrated Extract EXTNEW → xn → Integrated Replicat REPNEW → PDB23AI |
 | SQL Server 2022 | New Oracle 19c primary → EXTNEW → xn → DISTMSNEW → Receiver Service → mn → REPMNEW → GG_TARGET |
+
+This run used the groups EXTNEW, REPNEW, DISTMSNEW and REPMNEW. Earlier records in this repository use EXTTEST, REPCUT, DISTMSSQL and REPMSSQL.
 
 ## Prechecks and role change
 
@@ -30,7 +42,7 @@ In my self-directed lab, I switched the Oracle 19c primary role from `PRODB` to 
    SHOW PARAMETER enable_goldengate_replication
    ```
 
-4. I restarted EXTNEW from the saved checkpoint. Its redo read SCN advanced from 19787291 to 19826645, then 20047202. Checkpoint lag fell from roughly 14 hours to zero. I restarted the Oracle Replicat and confirmed the SQL Server distribution path was running.
+4. I restarted EXTNEW from the saved checkpoint. Its redo read SCN advanced from 19787291 to 19826645, then 20047202. Checkpoint lag fell from roughly 14 hours to zero. Lag shows the age of the last change Extract processed, so the 14 hours was the backlog from the time capture was not running, and it cleared as Extract caught up. I restarted the Oracle Replicat and confirmed the SQL Server distribution path was running.
 
 ## Post-switchover validation
 
@@ -49,6 +61,14 @@ COMMIT;
 | GoldenGate Admin Client | EXTNEW resumed, checkpoint advanced, and checkpoint lag reached zero |
 
 Target verification used `SELECT id, name FROM hola.test1 WHERE id = 900202;` in PDB23AI and `SELECT id, name FROM GG_TARGET.dbo.TEST1 WHERE id = 900202;` in SSMS.
+
+## What I learned
+
+- **GoldenGate settings live in each database's own spfile.** Data Guard ships redo, not initialization parameters, so `ENABLE_GOLDENGATE_REPLICATION` was still off on PRDST when it became primary. Both members now have it set, and it belongs on every switchover precheck list.
+- **A role-based service would remove the manual reconnect.** The credential alias pointed at the old primary's service, so Extract needed an alias change by hand. A service that runs only on whichever database is primary lets Extract reconnect after a role change without edits.
+- **Confirm roles right before acting.** Broker refused a switchover aimed at the database that was already primary (ORA-16558) and left the configuration unchanged. Running `SHOW CONFIGURATION` immediately before the command avoids that.
+
+## Scope and next tests
 
 The evidence covers the forward planned role change, manual GoldenGate reconnection, checkpoint recovery and one post-switchover insert. Switchback, unplanned failover, automatic service relocation, and all-workload reconciliation remain separate tests. Original screenshots are retained privately. This public record preserves the observed results without raw screenshots or connection details.
 
