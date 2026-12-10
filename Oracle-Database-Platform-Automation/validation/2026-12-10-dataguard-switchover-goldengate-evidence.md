@@ -1,15 +1,15 @@
 # Evidence register — December 10, 2026
 
-## Oracle 19c Data Guard switchover with one-way GoldenGate replication to two targets
+## Oracle 19c Data Guard switchover and switchback with one-way GoldenGate replication to two targets
 
-In my self-directed lab, I switched the Oracle 19c primary role from `PRODB` to `PRDST`, recovered GoldenGate capture from its saved checkpoint, and verified a committed insert on both targets. The setup is **one-to-many and unidirectional**. The Oracle 19c → Oracle 26ai branch is homogeneous. The Oracle 19c → SQL Server 2022 branch is heterogeneous. Data Guard separately transports redo to the physical standby.
+In my self-directed lab, I switched the Oracle 19c primary role from `PRODB` to `PRDST`, recovered GoldenGate capture from its saved checkpoint, and verified a committed insert on both targets. I then switched the primary role back to `PRODB` and checked an insert, update and delete on both targets. The setup is **one-to-many and unidirectional**. The Oracle 19c → Oracle 26ai branch is homogeneous. The Oracle 19c → SQL Server 2022 branch is heterogeneous. Data Guard separately transports redo to the physical standby.
 
 ## At a glance
 
 | Area | Result |
 |---|---|
-| Outcome | Planned role change completed. Replication to both targets resumed from the saved checkpoint, and the test row arrived exactly once on each target. |
-| Data Guard | Broker switchover in Maximum Availability, prechecked with `VALIDATE DATABASE VERBOSE` |
+| Outcome | Planned round trip completed: switchover to PRDST and switchback to PRODB. Replication to both targets resumed from the saved checkpoint, and every test change was applied once on each target with zero discards. |
+| Data Guard | Broker switchover and switchback in Maximum Availability, prechecked with `VALIDATE DATABASE VERBOSE` |
 | GoldenGate | Integrated Extract recovered on the new primary. The Oracle Replicat and the SQL Server distribution path resumed. |
 | Problems solved | Credential still pointing at the old primary (ORA-01033), GoldenGate replication disabled on the new primary (OGG-00303 / OGG-01668), missing privilege for the parameter change (ORA-01031) |
 | Validated on | Oracle AI Database 26ai and SQL Server 2022 |
@@ -62,12 +62,6 @@ COMMIT;
 
 Target verification used `SELECT id, name FROM hola.test1 WHERE id = 900202;` in PDB23AI and `SELECT id, name FROM GG_TARGET.dbo.TEST1 WHERE id = 900202;` in SSMS.
 
-## What I learned
-
-- **GoldenGate settings live in each database's own spfile.** Data Guard ships redo, not initialization parameters, so `ENABLE_GOLDENGATE_REPLICATION` was still off on PRDST when it became primary. Both members now have it set, and it belongs on every switchover precheck list.
-- **A role-based service would remove the manual reconnect.** The credential alias pointed at the old primary's service, so Extract needed an alias change by hand. A service that runs only on whichever database is primary lets Extract reconnect after a role change without edits.
-- **Confirm roles right before acting.** Broker refused a switchover aimed at the database that was already primary (ORA-16558) and left the configuration unchanged. Running `SHOW CONFIGURATION` immediately before the command avoids that.
-
 ## Switchback validation — PRDST to PRODB
 
 After returning the primary role to PRODB, I ran three separately committed operations on `PRODBHR.HOLA.TEST1` using ID `900203`. I inserted `GG_PRODB_SWITCHBACK`, updated it to `GG_PRODB_UPDATED`, and then deleted the row.
@@ -81,6 +75,12 @@ After returning the primary role to PRODB, I ran three separately committed oper
 | Source CSN reported | High watermark 20165942 | Last committed transaction 20165942 |
 
 REPNEW also reported one insert, one update, and one delete with zero discards in its hourly window starting at 10:00 AM Central. The cumulative counters on both branches are consistent with the earlier forward-switchover insert (ID 900202) plus the three switchback changes. The SQL Server counts corroborate the switchback DML alongside the final row query. The individual intermediate values were observed directly on Oracle 26ai. The two byte offsets are positions in separate trails.
+
+## What I learned
+
+- **GoldenGate settings live in each database's own spfile.** Data Guard ships redo, not initialization parameters, so `ENABLE_GOLDENGATE_REPLICATION` was still off on PRDST when it became primary. Both members now have it set, and it belongs on every switchover precheck list.
+- **A role-based service would remove the manual reconnect.** The credential alias pointed at the old primary's service, so Extract needed an alias change by hand. A service that runs only on whichever database is primary lets Extract reconnect after a role change without edits.
+- **Confirm roles right before acting.** Broker refused a switchover aimed at the database that was already primary (ORA-16558) and left the configuration unchanged. Running `SHOW CONFIGURATION` immediately before the command avoids that.
 
 ## Scope and next tests
 
