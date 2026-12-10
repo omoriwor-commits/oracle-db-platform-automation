@@ -68,8 +68,22 @@ Target verification used `SELECT id, name FROM hola.test1 WHERE id = 900202;` in
 - **A role-based service would remove the manual reconnect.** The credential alias pointed at the old primary's service, so Extract needed an alias change by hand. A service that runs only on whichever database is primary lets Extract reconnect after a role change without edits.
 - **Confirm roles right before acting.** Broker refused a switchover aimed at the database that was already primary (ORA-16558) and left the configuration unchanged. Running `SHOW CONFIGURATION` immediately before the command avoids that.
 
+## Switchback validation — PRDST to PRODB
+
+After returning the primary role to PRODB, I ran three separately committed operations on `PRODBHR.HOLA.TEST1` using ID `900203`. I inserted `GG_PRODB_SWITCHBACK`, updated it to `GG_PRODB_UPDATED`, and then deleted the row.
+
+| Evidence | Oracle 26ai — REPNEW | SQL Server 2022 — REPMNEW |
+|---|---|---|
+| Target queries for ID 900203 | Inserted value, updated value, then zero rows | Final query returned zero rows |
+| Cumulative TEST1 statistics | 2 inserts, 1 update, 1 delete, 0 discards | 2 inserts, 1 update, 1 delete, 0 discards |
+| Runtime status | RUNNING, inbound server ATTACHED, zero checkpoint lag | RUNNING, zero checkpoint lag |
+| Trail read checkpoint | xn000000003, RBA 3038 | mn000000003, RBA 3082 |
+| Source CSN reported | High watermark 20165942 | Last committed transaction 20165942 |
+
+REPNEW also reported one insert, one update, and one delete with zero discards in its hourly window starting at 10:00 AM Central. The cumulative counters on both branches are consistent with the earlier forward-switchover insert (ID 900202) plus the three switchback changes. The SQL Server counts corroborate the switchback DML alongside the final row query. The individual intermediate values were observed directly on Oracle 26ai. The two byte offsets are positions in separate trails.
+
 ## Scope and next tests
 
-The evidence covers the forward planned role change, manual GoldenGate reconnection, checkpoint recovery and one post-switchover insert. Switchback, unplanned failover, automatic service relocation, and all-workload reconciliation remain separate tests. Original screenshots are retained privately. This public record preserves the observed results without raw screenshots or connection details.
+The evidence covers the planned round trip, manual GoldenGate reconnection, checkpoint recovery, and the TEST1 checks described above. Unplanned failover, automatic service relocation, and all-workload reconciliation remain separate tests. Original screenshots are retained privately. This public record preserves the observed results without raw screenshots or connection details.
 
 [Original implementation runbook](../../GoldenGate/runbooks/oracle19c-dataguard-to-oracle26ai-and-sqlserver2022.md) · [November 21 DML evidence](2026-11-21-one-to-many-cdc-evidence.md)
