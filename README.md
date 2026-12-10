@@ -4,9 +4,15 @@ Oracle database lab portfolio focused on **migration and GoldenGate replication*
 
 These are independent hands-on lab projects. The current goal is to bring the strongest existing Oracle DBA work into one repeatable, version-controlled **Oracle Database Platform Automation** platform using DevOps practices.
 
-## Current focus — November 2026
+## Latest validation — December 10, 2026
 
-**One-to-many heterogeneous replication, running on-prem.** A Data Guard–protected Oracle 19c primary (`PRODB/PRODBHR`) now feeds two GoldenGate 26ai targets from a single integrated Extract, `EXTTEST`:
+I completed a planned Oracle 19c Data Guard switchover from PRODB to PRDST in my on-premises lab. I resumed GoldenGate capture from its saved checkpoint and verified one post-switchover insert on both Oracle 26ai and SQL Server 2022. This is one-to-many, unidirectional replication with a homogeneous Oracle branch and a heterogeneous SQL Server branch.
+
+[Switchover validation and recovery evidence](Oracle-Database-Platform-Automation/validation/2026-12-10-dataguard-switchover-goldengate-evidence.md)
+
+## Implementation baseline — November 2026
+
+**One-to-many heterogeneous replication, running on-prem.** A Data Guard–protected Oracle 19c primary (`PRODB/PRODBHR`) fed two targets through GoldenGate 26ai from a single integrated Extract, `EXTTEST`:
 
 ```text
 Oracle 19c PRIMARY (PRODBHR) ──redo──> Data Guard physical standby (PRDST)
