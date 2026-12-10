@@ -19,7 +19,7 @@ In my self-directed lab, I switched the Oracle 19c primary role from `PRODB` to 
 | Oracle 26ai | New Oracle 19c primary → Integrated Extract EXTNEW → xn → Integrated Replicat REPNEW → PDB23AI |
 | SQL Server 2022 | New Oracle 19c primary → EXTNEW → xn → DISTMSNEW → Receiver Service → mn → REPMNEW → GG_TARGET |
 
-This run used the groups EXTNEW, REPNEW, DISTMSNEW and REPMNEW. Earlier records in this repository use EXTTEST, REPCUT, DISTMSSQL and REPMSSQL. After a system crash, EXTTEST, REPCUT and REPMSSQL would not start. I time-boxed the recovery attempt and, once it ran past that limit, created new groups instead of spending more lab time on the old ones. This record covers changes made after the new groups were created.
+This run used the groups EXTNEW, REPNEW, DISTMSNEW and REPMNEW. Earlier records in this repository use EXTTEST, REPCUT, DISTMSSQL and REPMSSQL. After a system crash, EXTTEST, REPCUT and REPMSSQL would not start. Recovery took longer than it was worth for a lab, so I created new groups instead of spending more time on the old ones. This record covers changes made after the new groups were created.
 
 ## Prechecks and role change
 
