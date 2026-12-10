@@ -64,6 +64,8 @@ Target verification used `SELECT id, name FROM hola.test1 WHERE id = 900202;` in
 
 ## Switchback validation — PRDST to PRODB
 
+For the switchback, I stopped EXTNEW, pointed the existing SRC19CROOT credential alias back at the PRODB root service with `ALTER CREDENTIALSTORE REPLACE USER`, and restarted Extract on PRODB as primary. It started normally with no errors. `ENABLE_GOLDENGATE_REPLICATION` was already enabled on PRODB, so only the connection needed to change.
+
 After returning the primary role to PRODB, I ran three separately committed operations on `PRODBHR.HOLA.TEST1` using ID `900203`. I inserted `GG_PRODB_SWITCHBACK`, updated it to `GG_PRODB_UPDATED`, and then deleted the row.
 
 | Evidence | Oracle 26ai — REPNEW | SQL Server 2022 — REPMNEW |
@@ -78,7 +80,7 @@ REPNEW also reported one insert, one update, and one delete with zero discards i
 
 ## What I learned
 
-- **GoldenGate settings live in each database's own spfile.** Data Guard ships redo, not initialization parameters, so `ENABLE_GOLDENGATE_REPLICATION` was still off on PRDST when it became primary. Both members now have it set, and it belongs on every switchover precheck list.
+- **GoldenGate settings live in each database's own spfile.** Data Guard ships redo, not initialization parameters, so `ENABLE_GOLDENGATE_REPLICATION` was still off on PRDST when it became primary. Both members now have it set, and the switchback confirmed it: Extract started cleanly on PRODB with only a connection change. It belongs on every switchover precheck list.
 - **A role-based service would remove the manual reconnect.** The credential alias pointed at the old primary's service, so Extract needed an alias change by hand. A service that runs only on whichever database is primary lets Extract reconnect after a role change without edits.
 - **Confirm roles right before acting.** Broker refused a switchover aimed at the database that was already primary (ORA-16558) and left the configuration unchanged. Running `SHOW CONFIGURATION` immediately before the command avoids that.
 
