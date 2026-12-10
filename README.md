@@ -6,7 +6,7 @@ These are independent hands-on lab projects. The current goal is to bring the st
 
 ## Latest validation — December 10, 2026
 
-I completed a planned Oracle 19c Data Guard switchover from PRODB to PRDST in my on-premises lab. I resumed GoldenGate capture from its saved checkpoint and verified one post-switchover insert on both Oracle 26ai and SQL Server 2022. This is one-to-many, unidirectional replication with a homogeneous Oracle branch and a heterogeneous SQL Server branch.
+I completed a planned Oracle 19c Data Guard switchover from PRODB to PRDST in my on-premises lab. I resumed GoldenGate capture from its saved checkpoint and verified one post-switchover insert on both Oracle 26ai and SQL Server 2022. After switching back to PRODB, I verified insert, update, and delete directly on Oracle 26ai and corroborated SQL Server apply with Replicat counts and the final row check. This is one-to-many, unidirectional replication with a homogeneous Oracle branch and a heterogeneous SQL Server branch.
 
 The main finding: `ENABLE_GOLDENGATE_REPLICATION` is set per database, not shipped by Data Guard, so it has to be enabled on the standby before a role change, or capture stops on the new primary.
 
