@@ -1,0 +1,29 @@
+---
+# Non-secret settings for the PostgreSQL GoldenGate target.
+# The ggadmin password is NOT stored here. Put it in an Ansible Vault file
+# next to this one, which .gitignore keeps out of Git:
+#   ansible-vault create group_vars/pgtarget/vault.yml
+# with the content:
+#   pg_ggadmin_password: "<choose one>"
+
+pg_major: 16
+pg_bin_dir: "/usr/pgsql-{{ pg_major }}/bin"
+pg_data_dir: "/var/lib/pgsql/{{ pg_major }}/data"
+pg_service: "postgresql-{{ pg_major }}"
+pgdg_repo_rpm: "https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm"
+
+# Directory on the target where the versioned SQL files are copied.
+pg_sql_dir: /var/lib/pgsql/ggtarget-sql
+
+# GoldenGate connects locally, so the port stays closed unless you need
+# remote administration.
+pg_open_firewall: false
+
+# Optional: render the ODBC DSN for the GoldenGate for PostgreSQL deployment.
+# Leave these unset until GoldenGate for PostgreSQL is installed, then set both.
+# Take the driver file name from the PostgreSQL chapter of the GoldenGate docs
+# for your release.
+# ogg_pg_home: /u01/app/ogg_pg
+# ogg_pg_odbc_driver: "<driver file name from the docs>"
+ogg_pg_odbc_dsn: GGTARGET
+ogg_pg_odbc_owner: oracle

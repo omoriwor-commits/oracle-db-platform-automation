@@ -1,0 +1,102 @@
+name: PostgreSQL target checks
+on:
+  pull_request:
+    paths:
+      - 'GoldenGate/postgresql-target/**'
+      - '.github/workflows/postgresql-target.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'GoldenGate/postgresql-target/**'
+      - '.github/workflows/postgresql-target.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pgtarget-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sql:
+    name: SQL applies cleanly twice on PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci-only-superuser
+      SQL_DIR: GoldenGate/postgresql-target/sql
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Apply the SQL files (first run)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -v ggadmin_password=ci-only-ggadmin -d postgres -f "$SQL_DIR/000_role_and_database.sql"
+          psql -X -v ON_ERROR_STOP=1 -d ggtarget -f "$SQL_DIR/001_schemas.sql"
+          psql -X -v ON_ERROR_STOP=1 -d ggtarget -f "$SQL_DIR/002_hola_test1.sql"
+      - name: Apply the SQL files again (must be idempotent)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -v ggadmin_password=ci-only-ggadmin -d postgres -f "$SQL_DIR/000_role_and_database.sql"
+          psql -X -v ON_ERROR_STOP=1 -d ggtarget -f "$SQL_DIR/001_schemas.sql"
+          psql -X -v ON_ERROR_STOP=1 -d ggtarget -f "$SQL_DIR/002_hola_test1.sql"
+      - name: Check ggadmin can do what Replicat needs
+        env:
+          PGUSER: ggadmin
+          PGPASSWORD: ci-only-ggadmin
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d ggtarget <<'SQL'
+          INSERT INTO hola.test1 (id, name) VALUES (900301, 'GG_PG_INSERT');
+          UPDATE hola.test1 SET name = 'GG_PG_UPDATED' WHERE id = 900301;
+          DELETE FROM hola.test1 WHERE id = 900301;
+          CREATE TABLE ggadmin.ci_checkpoint_probe (id int);
+          DROP TABLE ggadmin.ci_checkpoint_probe;
+          SQL
+      - name: Check the primary key is in place
+        run: |
+          test "$(psql -X -At -d ggtarget -c "SELECT count(*) FROM pg_constraint WHERE conrelid = 'hola.test1'::regclass AND contype = 'p'")" = "1"
+
+  ansible:
+    name: Ansible playbook syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install Ansible
+        run: python -m pip install ansible-core==2.17.7
+      - name: Install collections
+        working-directory: GoldenGate/postgresql-target/ansible
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: Syntax check
+        working-directory: GoldenGate/postgresql-target/ansible
+        run: ansible-playbook -i inventory.example.ini --syntax-check site.yml
+
+  python:
+    name: Validation script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Run unit tests
+        run: python -m unittest discover -s GoldenGate/postgresql-target/tests -v

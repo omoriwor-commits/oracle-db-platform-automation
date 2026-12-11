@@ -266,6 +266,8 @@ SQL Server 2022 (Azure)
 
 Also rerun and document migrations 1 and 2 of my completed three-stage path: 19c → 26ai (OL 7.9 → 9.8) and 26ai → OCI Compute.
 
+**Local extension (planned):** add PostgreSQL 16 as a third GoldenGate target from the same Oracle 19c Extract, built as code with Ansible, versioned SQL and CI checks. See [PostgreSQL target](../GoldenGate/postgresql-target/README.md). This complements, and does not replace, the AWS DMS → RDS for PostgreSQL track (5B).
+
 Validate INSERT, UPDATE, DELETE, DDL where appropriate, lag monitoring, failure/restart, checkpoint behavior, recovery, data validation, and documentation.
 
 **Cost control:** Stop Azure VMs between sessions when safe and appropriate; use SQL Server 2022 Developer Edition for lab/non-production use.
