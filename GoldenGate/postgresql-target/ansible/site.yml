@@ -20,9 +20,17 @@
       ansible.builtin.assert:
         that:
           - pg_ggadmin_password is defined
+        fail_msg: >-
+          pg_ggadmin_password was not found. Create group_vars/pgtarget/vault.yml with
+          ansible-vault and check the variable name (see group_vars/pgtarget/main.yml).
+
+    - name: Check the ggadmin password is at least 12 characters
+      ansible.builtin.assert:
+        that:
           - pg_ggadmin_password | length >= 12
-        fail_msg: "Set pg_ggadmin_password (12+ characters) in an Ansible Vault file. See group_vars/pgtarget/main.yml."
-      no_log: true
+        fail_msg: "pg_ggadmin_password is shorter than 12 characters. Use ansible-vault edit to lengthen it."
+        success_msg: "ggadmin password length is OK"
+        quiet: true
 
     - name: Check the PostgreSQL source is one the playbook knows
       ansible.builtin.assert:

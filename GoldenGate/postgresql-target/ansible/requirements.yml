@@ -2,4 +2,4 @@
 # Install with: ansible-galaxy collection install -r requirements.yml
 collections:
   - name: ansible.posix
-    version: ">=1.5.0"
+    version: ">=1.5.0,<1.6.0"   # 1.5.x supports ansible-core 2.14 (Oracle Linux 9); 1.6 needs 2.15+
