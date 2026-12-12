@@ -1,0 +1,181 @@
+---
+# Builds the PostgreSQL 16 GoldenGate target on Oracle Linux 9.
+# Run from a control node:
+#   ansible-playbook -i inventory.ini site.yml --ask-become-pass --ask-vault-pass
+# Every task is safe to re-run; a second run should report no changes.
+
+- name: PostgreSQL target for GoldenGate
+  hosts: pgtarget
+  become: true
+
+  tasks:
+    - name: Check the host is Oracle Linux 9 or another EL9 release
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'RedHat'
+          - ansible_facts['distribution_major_version'] == '9'
+        fail_msg: "This playbook targets EL9; found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}."
+
+    - name: Check the ggadmin password is supplied from Ansible Vault
+      ansible.builtin.assert:
+        that:
+          - pg_ggadmin_password is defined
+        fail_msg: >-
+          pg_ggadmin_password was not found. Create group_vars/pgtarget/vault.yml with
+          ansible-vault and check the variable name (see group_vars/pgtarget/main.yml).
+
+    - name: Check the ggadmin password is at least 12 characters
+      ansible.builtin.assert:
+        that:
+          - pg_ggadmin_password | length >= 12
+        fail_msg: "pg_ggadmin_password is shorter than 12 characters. Use ansible-vault edit to lengthen it."
+        success_msg: "ggadmin password length is OK"
+        quiet: true
+
+    - name: Check the PostgreSQL source is one the playbook knows
+      ansible.builtin.assert:
+        that:
+          - pg_source in pg_layouts
+        fail_msg: "pg_source must be one of {{ pg_layouts.keys() | list }}; got {{ pg_source }}."
+
+    - name: Use the paths for the chosen PostgreSQL source
+      ansible.builtin.set_fact:
+        pg_bin_dir: "{{ pg_layouts[pg_source].bin_dir }}"
+        pg_data_dir: "{{ pg_layouts[pg_source].data_dir }}"
+        pg_service: "{{ pg_layouts[pg_source].service }}"
+
+    - name: Install acl so tasks can run as the postgres user
+      ansible.builtin.dnf:
+        name: acl
+        state: present
+
+    - name: Enable the AppStream postgresql module stream
+      ansible.builtin.command: "dnf -y module enable postgresql:{{ pg_major }}"
+      register: module_enable
+      changed_when: "'Nothing to do' not in module_enable.stdout"
+      when: pg_source == 'appstream'
+
+    - name: Install the PostgreSQL (PGDG) repository
+      ansible.builtin.dnf:
+        name: "{{ pgdg_repo_rpm }}"
+        state: present
+      when: pg_source == 'pgdg'
+
+    - name: Disable the built-in PostgreSQL module so PGDG packages are used
+      ansible.builtin.command: dnf -y module disable postgresql
+      register: module_disable
+      changed_when: "'Nothing to do' not in module_disable.stdout"
+      when: pg_source == 'pgdg'
+
+    - name: Install PostgreSQL server and client
+      ansible.builtin.dnf:
+        name: "{{ pg_layouts[pg_source].packages }}"
+        state: present
+
+    - name: Initialise the database cluster once
+      ansible.builtin.command: "{{ pg_layouts[pg_source].initdb }}"
+      args:
+        creates: "{{ pg_data_dir }}/PG_VERSION"
+
+    - name: Require passwords for local IPv4 connections
+      ansible.builtin.lineinfile:
+        path: "{{ pg_data_dir }}/pg_hba.conf"
+        regexp: '^host\s+all\s+all\s+127\.0\.0\.1/32\s'
+        line: "host    all             all             127.0.0.1/32            scram-sha-256"
+      notify: Reload PostgreSQL
+
+    - name: Require passwords for local IPv6 connections
+      ansible.builtin.lineinfile:
+        path: "{{ pg_data_dir }}/pg_hba.conf"
+        regexp: '^host\s+all\s+all\s+::1/128\s'
+        line: "host    all             all             ::1/128                 scram-sha-256"
+      notify: Reload PostgreSQL
+
+    - name: Start PostgreSQL and enable it at boot
+      ansible.builtin.service:
+        name: "{{ pg_service }}"
+        state: started
+        enabled: true
+
+    - name: Open the PostgreSQL port only when remote administration is needed
+      ansible.posix.firewalld:
+        port: 5432/tcp
+        permanent: true
+        immediate: true
+        state: enabled
+      when: pg_open_firewall | bool
+
+    - name: Apply pg_hba.conf changes before running SQL
+      ansible.builtin.meta: flush_handlers
+
+    - name: Create the folder for the versioned SQL files
+      ansible.builtin.file:
+        path: "{{ pg_sql_dir }}"
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: "0700"
+
+    - name: Copy the versioned SQL files
+      ansible.builtin.copy:
+        src: "../sql/{{ item }}"
+        dest: "{{ pg_sql_dir }}/{{ item }}"
+        owner: postgres
+        group: postgres
+        mode: "0600"
+      loop:
+        - 000_role_and_database.sql
+        - 001_schemas.sql
+        - 002_hola_test1.sql
+
+    - name: Create the ggadmin role and the ggtarget database
+      ansible.builtin.command:
+        argv:
+          - "{{ pg_bin_dir }}/psql"
+          - -X
+          - -v
+          - ON_ERROR_STOP=1
+          - -v
+          - "ggadmin_password={{ pg_ggadmin_password }}"
+          - -d
+          - postgres
+          - -f
+          - "{{ pg_sql_dir }}/000_role_and_database.sql"
+      become_user: postgres
+      register: sql_000
+      changed_when: "'CREATE' in sql_000.stdout"
+      no_log: true
+
+    - name: Create the schemas and the target table
+      ansible.builtin.command:
+        argv:
+          - "{{ pg_bin_dir }}/psql"
+          - -X
+          - -v
+          - ON_ERROR_STOP=1
+          - -d
+          - ggtarget
+          - -f
+          - "{{ pg_sql_dir }}/{{ item }}"
+      become_user: postgres
+      loop:
+        - 001_schemas.sql
+        - 002_hola_test1.sql
+      register: sql_schema
+      changed_when: false
+
+    - name: Render the ODBC DSN for GoldenGate for PostgreSQL
+      ansible.builtin.template:
+        src: odbc.ini.j2
+        dest: "{{ ogg_pg_home }}/odbc.ini"
+        owner: "{{ ogg_pg_odbc_owner }}"
+        mode: "0644"
+      when:
+        - ogg_pg_home is defined
+        - ogg_pg_odbc_driver is defined
+
+  handlers:
+    - name: Reload PostgreSQL
+      ansible.builtin.service:
+        name: "{{ pg_service }}"
+        state: reloaded

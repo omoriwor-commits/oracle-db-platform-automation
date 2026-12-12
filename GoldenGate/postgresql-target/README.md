@@ -1,0 +1,119 @@
+# PostgreSQL 16 as a third GoldenGate target — built as code
+
+**Status: PostgreSQL target built by the playbook on my `pgtarget` VM (2026-12-12); GoldenGate route not yet built.** CI proves the SQL, playbook syntax and validation logic. The live run below proves the PostgreSQL build. I'll mark the route implemented only after the GoldenGate rows of the evidence log are filled in from a real run.
+
+PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and SQL Server 2022 targets. EXTNEW and the existing routes don't change.
+
+| Route | Path |
+|---|---|
+| Oracle 26ai | Oracle 19c primary → EXTNEW → `xn` → REPNEW → PDB23AI |
+| SQL Server 2022 | EXTNEW → `xn` → DISTMSNEW → Receiver → `mn` → REPMNEW → GG_TARGET |
+| PostgreSQL 16 (new) | EXTNEW → `xn` → DISTPGNEW → Receiver → `pn` → REPPGNEW → `ggtarget` |
+
+## What's in this folder
+
+| Path | What it does |
+|---|---|
+| `ansible/site.yml` | Builds the `pgtarget` VM: PostgreSQL 16 from Oracle Linux AppStream (or the PGDG repo), `pg_hba.conf`, the role, database, schemas and table, and optionally the GoldenGate ODBC DSN. Safe to re-run. |
+| `ansible/group_vars/pgtarget/main.yml` | Non-secret settings. The password lives in an Ansible Vault file kept out of Git. |
+| `sql/` | Versioned, idempotent SQL: `000` role and database, `001` schemas, `002` target table. |
+| `goldengate/` | `REPPGNEW.prm` and `pg_dep_setup.oby` for the PostgreSQL deployment. |
+| `scripts/validate_targets.py` | Checks one test row on all three targets and prints a Markdown evidence table. |
+| `tests/` | Unit tests for the validation script, using fake connections. |
+
+CI (`.github/workflows/postgresql-target.yml`) runs on every PR that touches this folder. It applies the SQL twice against a PostgreSQL 16 container to prove it's idempotent, checks that `ggadmin` can insert, update, delete and create its checkpoint table, checks the primary key, syntax-checks the playbook and runs the unit tests.
+
+## How a change flows
+
+1. **Change on a branch.** Edit the SQL, playbook or GoldenGate files and open a PR.
+2. **CI gates it.** The PR can't merge until the PostgreSQL target checks pass.
+3. **Apply from `main`.** Run the playbook against `pgtarget`. A second run should report no changes.
+4. **Wire up GoldenGate** with the files in `goldengate/`, in the order below.
+5. **Validate** with `validate_targets.py` and commit the evidence.
+
+## Run it
+
+### 1. Build the PostgreSQL target
+
+On the control node (the hub, or any machine with Ansible that can SSH to `pgtarget`):
+
+```bash
+cd GoldenGate/postgresql-target/ansible
+cp inventory.example.ini inventory.ini          # set ansible_host and ansible_user
+ansible-vault create group_vars/pgtarget/vault.yml   # pg_ggadmin_password: "..."
+ansible-galaxy collection install -r requirements.yml
+ansible-playbook -i inventory.ini site.yml --ask-become-pass --ask-vault-pass
+ansible-playbook -i inventory.ini site.yml --ask-become-pass --ask-vault-pass   # expect changed=0
+```
+
+Before the first run, make the column types in `sql/002_hola_test1.sql` match `DESC hola.test1` on the Oracle source.
+
+`pg_source` in `group_vars/pgtarget/main.yml` picks where PostgreSQL comes from. It defaults to `appstream`, the Oracle Linux `postgresql:16` module, which is what my `pgtarget` VM already has (data directory `/var/lib/pgsql/data`, service `postgresql`). Set it to `pgdg` for the PostgreSQL project's own packages. Don't switch sources on a host that already has PostgreSQL installed, because the two use different paths and would run side by side.
+
+### 2. Install GoldenGate for PostgreSQL
+
+Install the separate GoldenGate for PostgreSQL build on `pgtarget` and create the `PG_DEP` deployment with `oggca.sh`. Then set `ogg_pg_home` and `ogg_pg_odbc_driver` in `group_vars/pgtarget/main.yml` (take the driver file name from the PostgreSQL chapter of the GoldenGate docs for your release) and re-run the playbook to render `odbc.ini`. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
+
+In the Admin Client connected to `PG_DEP`:
+
+```
+ALTER CREDENTIALSTORE ADD USER ggadmin@GGTARGET ALIAS PGTARGET DOMAIN OracleGoldenGate
+```
+
+### 3. Distribution path first, then the instantiation SCN
+
+The order matters, so nothing is missed or applied twice:
+
+1. On the hub (DEP1), create DISTPGNEW from `xn` to the `PG_DEP` Receiver with target trail `pn`, copying DISTMSNEW's settings. Set it to **begin at the start of the current `xn` sequence**, not "now". Confirm `pn` files appear on `pgtarget`.
+2. On the Oracle 19c primary, record `SELECT current_scn FROM v$database;`.
+3. Export `PRODBHR.HOLA.TEST1` `AS OF SCN <that SCN>` and load it with `\copy`. The PostgreSQL row count must equal the Oracle count at that SCN.
+
+### 4. Replicat
+
+Copy `goldengate/REPPGNEW.prm` into `PG_DEP`, then run `goldengate/pg_dep_setup.oby` in the Admin Client (`OBEY <path>/pg_dep_setup.oby`). Start Replicat just after the instantiation SCN:
+
+```
+START REPLICAT REPPGNEW, AFTERCSN <instantiation SCN>
+```
+
+### 5. Validate and record evidence
+
+Commit an insert, an update and a delete for ID 900301 on the Oracle 19c primary, one at a time. After each one, run:
+
+```bash
+export PG_CONNINFO="host=pgtarget dbname=ggtarget user=ggadmin"   # plus PGPASSWORD
+export ORA26_DSN=... ORA26_USER=... ORA26_PASSWORD=...
+export MSSQL_ODBC="DRIVER={ODBC Driver 18 for SQL Server};SERVER=...;DATABASE=GG_TARGET;UID=...;PWD=...;TrustServerCertificate=yes"
+python scripts/validate_targets.py --id 900301 --expect GG_PG_INSERT --require-all
+python scripts/validate_targets.py --id 900301 --expect GG_PG_UPDATED --require-all
+python scripts/validate_targets.py --id 900301 --absent --require-all
+```
+
+Each run prints a Markdown table to paste into the evidence record. Also record `STATS REPLICAT REPPGNEW` (expect 1 insert, 1 update, 1 delete, 0 discards) and confirm REPNEW and REPMNEW are still running with zero lag.
+
+## Rollback
+
+The new route doesn't touch EXTNEW or the existing targets. To remove it: stop and delete REPPGNEW, stop and delete DISTPGNEW on the hub, and remove the `pn` trail files. On `pgtarget`, `DROP DATABASE ggtarget;` and `DROP ROLE ggadmin;` remove everything the SQL created.
+
+## Known limits
+
+- GoldenGate for PostgreSQL replicates DML (insert, update, delete), not DDL. Schema changes are applied to PostgreSQL by hand, before the first row that uses them.
+- Replicating `TRUNCATE` needs `GETTRUNCATES` on both Extract and Replicat.
+- Check every column against the supported data types for your GoldenGate release before adding more tables.
+- The table DDL was mapped by hand, not with a schema conversion tool.
+- `ggadmin` owns the `hola` schema to keep the lab simple. Tightening this to least privilege is a follow-up.
+
+## Evidence log
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| Playbook first run | Installs and configures | `ok=18 changed=6 failed=0`: SCRAM set on both local `pg_hba.conf` lines, PostgreSQL reloaded, SQL copied, `ggadmin` and `ggtarget` created | 2026-12-12, AppStream PostgreSQL 16.16, run locally on `pgtarget` |
+| Playbook second run | `changed=0` | `ok=17 changed=0 failed=0` | 2026-12-12, same host |
+| Objects created | `ggadmin` role, `ggtarget` database, `ggadmin` and `hola` schemas, `hola.test1` | All present. `ggadmin` has CONNECT; both schemas owned by `ggadmin`; `hola.test1` has `id numeric NOT NULL` primary key and `name varchar(50)`, matching `DESC HOLA.TEST1` in PRODBHR | 2026-12-12, `\du`, `\l`, `\dn`, `\d hola.test1` |
+| Password login over TCP | `ggadmin` connects with SCRAM | Connected to 127.0.0.1 as `ggadmin`, PostgreSQL 16.16 | 2026-12-12, `psql -h 127.0.0.1 -U ggadmin -d ggtarget` |
+| Row count at instantiation SCN | PostgreSQL = Oracle | | |
+| Insert 900301 | PASS on all three targets | | |
+| Update 900301 | PASS on all three targets | | |
+| Delete 900301 | PASS on all three targets | | |
+| REPPGNEW stats | 1 insert, 1 update, 1 delete, 0 discards | | |
+| Existing routes | REPNEW and REPMNEW running, zero lag | | |
