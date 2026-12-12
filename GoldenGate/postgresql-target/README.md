@@ -1,6 +1,6 @@
 # PostgreSQL 16 as a third GoldenGate target — built as code
 
-**Status: planned, not yet run against the lab.** CI proves the SQL, playbook syntax and validation logic. It does not prove a live GoldenGate route. I'll mark this route implemented only after the evidence log below is filled in from a real run.
+**Status: PostgreSQL target built by the playbook on my `pgtarget` VM (2026-12-12); GoldenGate route not yet built.** CI proves the SQL, playbook syntax and validation logic. The live run below proves the PostgreSQL build. I'll mark the route implemented only after the GoldenGate rows of the evidence log are filled in from a real run.
 
 PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and SQL Server 2022 targets. EXTNEW and the existing routes don't change.
 
@@ -107,7 +107,10 @@ The new route doesn't touch EXTNEW or the existing targets. To remove it: stop a
 
 | Check | Expected | Result | Evidence |
 |---|---|---|---|
-| Playbook second run | `changed=0` | | |
+| Playbook first run | Installs and configures | `ok=18 changed=6 failed=0`: SCRAM set on both local `pg_hba.conf` lines, PostgreSQL reloaded, SQL copied, `ggadmin` and `ggtarget` created | 2026-12-12, AppStream PostgreSQL 16.16, run locally on `pgtarget` |
+| Playbook second run | `changed=0` | `ok=17 changed=0 failed=0` | 2026-12-12, same host |
+| Objects created | `ggadmin` role, `ggtarget` database, `ggadmin` and `hola` schemas, `hola.test1` | All present. `ggadmin` has CONNECT; both schemas owned by `ggadmin`; `hola.test1` has `id numeric NOT NULL` primary key and `name varchar(50)`, matching `DESC HOLA.TEST1` in PRODBHR | 2026-12-12, `\du`, `\l`, `\dn`, `\d hola.test1` |
+| Password login over TCP | `ggadmin` connects with SCRAM | Connected to 127.0.0.1 as `ggadmin`, PostgreSQL 16.16 | 2026-12-12, `psql -h 127.0.0.1 -U ggadmin -d ggtarget` |
 | Row count at instantiation SCN | PostgreSQL = Oracle | | |
 | Insert 900301 | PASS on all three targets | | |
 | Update 900301 | PASS on all three targets | | |
