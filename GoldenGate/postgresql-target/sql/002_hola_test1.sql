@@ -9,9 +9,12 @@
 -- Replicat needs a primary key (or a usable unique key) to apply updates
 -- and deletes correctly.
 
+-- Matched to the source on 2026-12-12 (DESC HOLA.TEST1 in PRODBHR):
+--   ID   NUMBER NOT NULL  -> numeric (no precision, like the Oracle column)
+--   NAME VARCHAR2(50)     -> varchar(50)
 CREATE TABLE IF NOT EXISTS hola.test1 (
-    id   numeric(10) PRIMARY KEY,
-    name varchar(100)
+    id   numeric PRIMARY KEY,
+    name varchar(50)
 );
 
 ALTER TABLE hola.test1 OWNER TO ggadmin;
