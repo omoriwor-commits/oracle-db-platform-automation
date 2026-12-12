@@ -7,9 +7,28 @@
 #   pg_ggadmin_password: "<choose one>"
 
 pg_major: 16
-pg_bin_dir: "/usr/pgsql-{{ pg_major }}/bin"
-pg_data_dir: "/var/lib/pgsql/{{ pg_major }}/data"
-pg_service: "postgresql-{{ pg_major }}"
+
+# Where PostgreSQL comes from:
+#   appstream - Oracle Linux AppStream module postgresql:16 (what my pgtarget VM uses)
+#   pgdg      - the PostgreSQL project's own repository
+# Each source installs to different paths, so the playbook picks the matching
+# layout below. Don't switch sources on a host that already has one installed.
+pg_source: appstream
+
+pg_layouts:
+  appstream:
+    bin_dir: /usr/bin
+    data_dir: /var/lib/pgsql/data
+    service: postgresql
+    packages: [postgresql-server, postgresql]
+    initdb: /usr/bin/postgresql-setup --initdb
+  pgdg:
+    bin_dir: "/usr/pgsql-{{ pg_major }}/bin"
+    data_dir: "/var/lib/pgsql/{{ pg_major }}/data"
+    service: "postgresql-{{ pg_major }}"
+    packages: ["postgresql{{ pg_major }}-server", "postgresql{{ pg_major }}"]
+    initdb: "/usr/pgsql-{{ pg_major }}/bin/postgresql-{{ pg_major }}-setup initdb"
+
 pgdg_repo_rpm: "https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm"
 
 # Directory on the target where the versioned SQL files are copied.

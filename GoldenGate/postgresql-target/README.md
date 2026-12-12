@@ -14,7 +14,7 @@ PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and 
 
 | Path | What it does |
 |---|---|
-| `ansible/site.yml` | Builds the `pgtarget` VM: PGDG repo, PostgreSQL 16, `pg_hba.conf`, the role, database, schemas and table, and optionally the GoldenGate ODBC DSN. Safe to re-run. |
+| `ansible/site.yml` | Builds the `pgtarget` VM: PostgreSQL 16 from Oracle Linux AppStream (or the PGDG repo), `pg_hba.conf`, the role, database, schemas and table, and optionally the GoldenGate ODBC DSN. Safe to re-run. |
 | `ansible/group_vars/pgtarget/main.yml` | Non-secret settings. The password lives in an Ansible Vault file kept out of Git. |
 | `sql/` | Versioned, idempotent SQL: `000` role and database, `001` schemas, `002` target table. |
 | `goldengate/` | `REPPGNEW.prm` and `pg_dep_setup.oby` for the PostgreSQL deployment. |
@@ -47,6 +47,8 @@ ansible-playbook -i inventory.ini site.yml --ask-become-pass --ask-vault-pass   
 ```
 
 Before the first run, make the column types in `sql/002_hola_test1.sql` match `DESC hola.test1` on the Oracle source.
+
+`pg_source` in `group_vars/pgtarget/main.yml` picks where PostgreSQL comes from. It defaults to `appstream`, the Oracle Linux `postgresql:16` module, which is what my `pgtarget` VM already has (data directory `/var/lib/pgsql/data`, service `postgresql`). Set it to `pgdg` for the PostgreSQL project's own packages. Don't switch sources on a host that already has PostgreSQL installed, because the two use different paths and would run side by side.
 
 ### 2. Install GoldenGate for PostgreSQL
 

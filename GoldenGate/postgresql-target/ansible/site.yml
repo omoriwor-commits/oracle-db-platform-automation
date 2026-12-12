@@ -24,30 +24,48 @@
         fail_msg: "Set pg_ggadmin_password (12+ characters) in an Ansible Vault file. See group_vars/pgtarget/main.yml."
       no_log: true
 
+    - name: Check the PostgreSQL source is one the playbook knows
+      ansible.builtin.assert:
+        that:
+          - pg_source in pg_layouts
+        fail_msg: "pg_source must be one of {{ pg_layouts.keys() | list }}; got {{ pg_source }}."
+
+    - name: Use the paths for the chosen PostgreSQL source
+      ansible.builtin.set_fact:
+        pg_bin_dir: "{{ pg_layouts[pg_source].bin_dir }}"
+        pg_data_dir: "{{ pg_layouts[pg_source].data_dir }}"
+        pg_service: "{{ pg_layouts[pg_source].service }}"
+
     - name: Install acl so tasks can run as the postgres user
       ansible.builtin.dnf:
         name: acl
         state: present
 
+    - name: Enable the AppStream postgresql module stream
+      ansible.builtin.command: "dnf -y module enable postgresql:{{ pg_major }}"
+      register: module_enable
+      changed_when: "'Nothing to do' not in module_enable.stdout"
+      when: pg_source == 'appstream'
+
     - name: Install the PostgreSQL (PGDG) repository
       ansible.builtin.dnf:
         name: "{{ pgdg_repo_rpm }}"
         state: present
+      when: pg_source == 'pgdg'
 
     - name: Disable the built-in PostgreSQL module so PGDG packages are used
       ansible.builtin.command: dnf -y module disable postgresql
       register: module_disable
       changed_when: "'Nothing to do' not in module_disable.stdout"
+      when: pg_source == 'pgdg'
 
     - name: Install PostgreSQL server and client
       ansible.builtin.dnf:
-        name:
-          - "postgresql{{ pg_major }}-server"
-          - "postgresql{{ pg_major }}"
+        name: "{{ pg_layouts[pg_source].packages }}"
         state: present
 
     - name: Initialise the database cluster once
-      ansible.builtin.command: "{{ pg_bin_dir }}/postgresql-{{ pg_major }}-setup initdb"
+      ansible.builtin.command: "{{ pg_layouts[pg_source].initdb }}"
       args:
         creates: "{{ pg_data_dir }}/PG_VERSION"
 
