@@ -62,7 +62,7 @@ ansible-playbook -i inventory.ini goldengate_install.yml --ask-become-pass --ask
 
 The playbook stops before installing if the zip's SHA-256 doesn't match `ogg_pg_zip_sha256`. The response file it writes to `/u01/software/ogg_pg_install.rsp` holds no passwords: a software-only install needs four values, the same as my GoldenGate for SQL Server install file.
 
-Then create the `PG_DEP` deployment with `oggca.sh`. Set `ogg_pg_odbc_driver` in `group_vars/pgtarget/main.yml` (the driver file name in the installed home's `lib` folder) and re-run `site.yml` to render `odbc.ini`. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
+Then create the `PG_DEP` deployment with `oggca.sh`. Then re-run `site.yml`: once the driver `datadirect/lib/ggpsql25.so` exists in the GoldenGate home, it writes `/u01/app/ogg_pg/odbc.ini` with the `GGTARGET` DSN. On a host without GoldenGate yet, that step is skipped. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
 
 In the Admin Client connected to `PG_DEP`:
 

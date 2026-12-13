@@ -52,9 +52,10 @@ ogg_pg_zip_sha256: d00ffede511cc44d2946ba0652a3216162b5bc18da9a24bbe47739c370de2
 ogg_pg_shiphome: ggs_Linux_x64_PostgreSQL_services_shiphome
 ogg_pg_install_option: PostgreSQL
 
-# Optional: render the ODBC DSN for the GoldenGate for PostgreSQL deployment.
-# site.yml renders odbc.ini only once ogg_pg_odbc_driver is set. Take the
-# driver file name from the lib folder of the installed home.
-# ogg_pg_odbc_driver: "<driver file name>"
+# ODBC DSN for the GoldenGate for PostgreSQL deployment. site.yml renders
+# {{ ogg_pg_home }}/odbc.ini once ogg_pg_odbc_driver is set. The driver ships
+# with GoldenGate in {{ ogg_pg_home }}/datadirect/lib (found there on
+# pgtarget after the 2026-12-13 install).
+ogg_pg_odbc_driver: ggpsql25.so
 ogg_pg_odbc_dsn: GGTARGET
 ogg_pg_odbc_owner: "{{ ogg_os_user }}"
