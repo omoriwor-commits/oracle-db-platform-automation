@@ -90,6 +90,11 @@
               - "{{ ogg_pg_home }}/bin/oggca.sh -silent -responseFile {{ ogg_pg_dep_rsp }}"
             creates: "{{ ogg_pg_dep_marker }}"
           register: ogg_oggca_run
+          # oggca can exit 0 even when setup fails, so also check its own verdict.
+          failed_when: >-
+            ogg_oggca_run.rc != 0 or
+            '[FATAL]' in ogg_oggca_run.stdout or
+            'overall status as Failed' in ogg_oggca_run.stdout
 
         - name: Show the oggca output
           ansible.builtin.debug:
