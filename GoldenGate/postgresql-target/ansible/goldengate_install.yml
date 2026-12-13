@@ -110,16 +110,17 @@
           INVENTORY_LOCATION: "{{ ogg_inventory }}"
           UNIX_GROUP_NAME: "{{ ogg_os_group }}"
 
-    - name: Run the silent install (skipped once the home is installed)
+    # The installer refuses to run as root. runuser -l switches from root to the
+    # software owner with a clean login environment (USER, HOME, LOGNAME).
+    - name: Run the silent install as the software owner (skipped once the home is installed)
       ansible.builtin.command:
         argv:
-          - "{{ ogg_pg_installer }}"
-          - -silent
-          - -waitforcompletion
-          - -responseFile
-          - "{{ ogg_pg_rsp }}"
+          - runuser
+          - -l
+          - "{{ ogg_os_user }}"
+          - -c
+          - "{{ ogg_pg_installer }} -silent -waitforcompletion -responseFile {{ ogg_pg_rsp }}"
         creates: "{{ ogg_pg_home }}/bin/oggca.sh"
-      become_user: "{{ ogg_os_user }}"
       register: ogg_install
       # The Oracle installer can return 6 when it finishes with warnings.
       failed_when: (ogg_install.rc | default(0)) not in [0, 6]
