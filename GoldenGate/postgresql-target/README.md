@@ -1,6 +1,6 @@
 # PostgreSQL 16 as a third GoldenGate target — built as code
 
-**Status: PostgreSQL target built by the playbook on my `pgtarget` VM (2026-12-12); GoldenGate route not yet built.** CI proves the SQL, playbook syntax and validation logic. The live run below proves the PostgreSQL build. I'll mark the route implemented only after the GoldenGate rows of the evidence log are filled in from a real run.
+**Status: PostgreSQL target built by the playbook on my `pgtarget` VM (2026-12-12); GoldenGate for PostgreSQL software installed silently by `goldengate_install.yml` (2026-12-13); `PG_DEP` deployment and GoldenGate route not yet built.** CI proves the SQL, playbook syntax and validation logic. The live run below proves the PostgreSQL build. I'll mark the route implemented only after the GoldenGate rows of the evidence log are filled in from a real run.
 
 PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and SQL Server 2022 targets. EXTNEW and the existing routes don't change.
 
@@ -121,6 +121,9 @@ The new route doesn't touch EXTNEW or the existing targets. To remove it: stop a
 | Playbook second run | `changed=0` | `ok=17 changed=0 failed=0` | 2026-12-12, same host |
 | Objects created | `ggadmin` role, `ggtarget` database, `ggadmin` and `hola` schemas, `hola.test1` | All present. `ggadmin` has CONNECT; both schemas owned by `ggadmin`; `hola.test1` has `id numeric NOT NULL` primary key and `name varchar(50)`, matching `DESC HOLA.TEST1` in PRODBHR | 2026-12-12, `\du`, `\l`, `\dn`, `\d hola.test1` |
 | Password login over TCP | `ggadmin` connects with SCRAM | Connected to 127.0.0.1 as `ggadmin`, PostgreSQL 16.16 | 2026-12-12, `psql -h 127.0.0.1 -U ggadmin -d ggtarget` |
+| GoldenGate for PostgreSQL silent install, first run | Installs the software as `oracle` | Zip SHA-256 matched the manifest; installer reported "The installation of Oracle GoldenGate Services for PostgreSQL was successful" and "Successfully Setup Software"; prerequisite checks passed (temp 57,744 MB, swap 2,091 MB); `orainstRoot.sh` ran as root; `oggca.sh` present in `/u01/app/ogg_pg`. Final run `ok=15 changed=2 failed=0` | 2026-12-13, `goldengate_install.yml` run locally on `pgtarget` |
+| GoldenGate install second run | `changed=0` | `ok=14 changed=0 failed=0` | 2026-12-13, same host |
+| Inventory registered | `/etc/oraInst.loc` points at the shared inventory | `inventory_loc=/u01/app/oraInventory`, `inst_group=oinstall` | 2026-12-13, `cat /etc/oraInst.loc` |
 | Row count at instantiation SCN | PostgreSQL = Oracle | | |
 | Insert 900301 | PASS on all three targets | | |
 | Update 900301 | PASS on all three targets | | |
