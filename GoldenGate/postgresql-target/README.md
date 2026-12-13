@@ -1,6 +1,6 @@
 # PostgreSQL 16 as a third GoldenGate target — built as code
 
-**Status: PostgreSQL target built by the playbook on my `pgtarget` VM (2026-12-12); GoldenGate for PostgreSQL software installed silently by `goldengate_install.yml` (2026-12-13); `PG_DEP` deployment and GoldenGate route not yet built.** CI proves the SQL, playbook syntax and validation logic. The live run below proves the PostgreSQL build. I'll mark the route implemented only after the GoldenGate rows of the evidence log are filled in from a real run.
+**Status: PostgreSQL target built by the playbook on my `pgtarget` VM (2026-12-12); GoldenGate for PostgreSQL software installed and the `PG_DEP` deployment created silently by Ansible (2026-12-13); GoldenGate route not yet built.** CI proves the SQL, playbook syntax and validation logic. The live run below proves the PostgreSQL build. I'll mark the route implemented only after the GoldenGate rows of the evidence log are filled in from a real run.
 
 PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and SQL Server 2022 targets. EXTNEW and the existing routes don't change.
 
@@ -143,6 +143,9 @@ The new route doesn't touch EXTNEW or the existing targets. To remove it: stop a
 | Inventory registered | `/etc/oraInst.loc` points at the shared inventory | `inventory_loc=/u01/app/oraInventory`, `inst_group=oinstall` | 2026-12-13, `cat /etc/oraInst.loc` |
 | ODBC DSN written by `site.yml` | `odbc.ini` with `GGTARGET` pointing at the shipped DataDirect driver | `ok=19 changed=1 failed=0 skipped=3` (only the ODBC task changed; the 3 skips are the PGDG and firewall tasks, off by design). File has `Driver=/u01/app/ogg_pg/datadirect/lib/ggpsql25.so`, `Database=ggtarget`, `HostName=localhost`, `PortNumber=5432` | 2026-12-13, `site.yml` on `pgtarget`, `cat /u01/app/ogg_pg/odbc.ini` |
 | First `goldengate_deploy.yml` run (failed, rolled back) | Deployment created | All create steps succeeded (start and verify Service Manager, add admin user, install plugin service, create and verify `PG_DEP`). The final "register Service Manager as a system service" step stops the deployment first; Distribution and Receiver took longer than the 20-second stop timeout, so `oggca` rolled back (`INS-85038`). Fix: `REGISTER_SERVICEMANAGER_AS_A_SERVICE=false`, start-at-boot handled separately; playbook now also fails on `[FATAL]` even when `oggca` exits 0. Response file was deleted as designed | 2026-12-13, `OGGCAConfigActions2026-12-13_07-10-54AM`, `ServiceManager.log` |
+| `goldengate_deploy.yml` after the fix | Service Manager and `PG_DEP` created silently | Leftover processes stopped and the half-built folders removed first (a stray `AIService` had recreated `ServiceManager/var`, giving `INS-85050` on the retry). Then `oggca` reported "Successfully Setup Software"; register step skipped as planned; response file deleted; ports 7850 to 7853 answered. `ok=12 changed=3 failed=0` | 2026-12-13, `pgtarget` |
+| Deploy playbook second run | `changed=0` | `ok=8 changed=0 failed=0 skipped=6`: deployment found, `oggca` not re-run | 2026-12-13, same host |
+| Services listening | All five on localhost only | `127.0.0.1:7850` ServiceManager, `:7851` adminsrvr, `:7852` distsrvr, `:7853` recvsrvr, `:7854` pmsrvr | 2026-12-13, `ss -ltnp` |
 | Row count at instantiation SCN | PostgreSQL = Oracle | | |
 | Insert 900301 | PASS on all three targets | | |
 | Update 900301 | PASS on all three targets | | |
