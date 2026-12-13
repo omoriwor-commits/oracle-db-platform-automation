@@ -124,6 +124,7 @@ The new route doesn't touch EXTNEW or the existing targets. To remove it: stop a
 | GoldenGate for PostgreSQL silent install, first run | Installs the software as `oracle` | Zip SHA-256 matched the manifest; installer reported "The installation of Oracle GoldenGate Services for PostgreSQL was successful" and "Successfully Setup Software"; prerequisite checks passed (temp 57,744 MB, swap 2,091 MB); `orainstRoot.sh` ran as root; `oggca.sh` present in `/u01/app/ogg_pg`. Final run `ok=15 changed=2 failed=0` | 2026-12-13, `goldengate_install.yml` run locally on `pgtarget` |
 | GoldenGate install second run | `changed=0` | `ok=14 changed=0 failed=0` | 2026-12-13, same host |
 | Inventory registered | `/etc/oraInst.loc` points at the shared inventory | `inventory_loc=/u01/app/oraInventory`, `inst_group=oinstall` | 2026-12-13, `cat /etc/oraInst.loc` |
+| ODBC DSN written by `site.yml` | `odbc.ini` with `GGTARGET` pointing at the shipped DataDirect driver | `ok=19 changed=1 failed=0 skipped=3` (only the ODBC task changed; the 3 skips are the PGDG and firewall tasks, off by design). File has `Driver=/u01/app/ogg_pg/datadirect/lib/ggpsql25.so`, `Database=ggtarget`, `HostName=localhost`, `PortNumber=5432` | 2026-12-13, `site.yml` on `pgtarget`, `cat /u01/app/ogg_pg/odbc.ini` |
 | Row count at instantiation SCN | PostgreSQL = Oracle | | |
 | Insert 900301 | PASS on all three targets | | |
 | Update 900301 | PASS on all three targets | | |
