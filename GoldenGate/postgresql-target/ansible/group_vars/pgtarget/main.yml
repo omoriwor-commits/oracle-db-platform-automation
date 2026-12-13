@@ -54,7 +54,7 @@ ogg_pg_shiphome: ggs_Linux_x64_PostgreSQL_services_shiphome
 ogg_pg_install_option: PostgreSQL
 
 # PG_DEP deployment (goldengate_deploy.yml). A new Service Manager on this host,
-# non-secure like my other lab deployments, registered as a system service.
+# non-secure like my other lab deployments.
 # Ports continue my lab numbering: hub 7820s, stb23ai DEP2 7830s, MSSQL_DEP 7840s.
 # Services listen on localhost only; the hub will reach the Receiver through an
 # SSH tunnel, the same design as MSSQL_DEP. The admin password lives in the vault
@@ -71,7 +71,11 @@ ogg_pg_ports:
   distribution: 7852
   receiver: 7853
   metrics: 7854
-ogg_pg_register_service: true
+# Leave false. With true, oggca stops the new deployment before registering the
+# Service Manager; on my 4 GB pgtarget VM the Distribution and Receiver services
+# took longer than oggca's 20-second stop timeout, so oggca rolled the whole
+# deployment back (2026-12-13, INS-85038). Start-at-boot is a separate step.
+ogg_pg_register_service: false
 ogg_pg_schema: ggadmin
 
 # ODBC DSN for the GoldenGate for PostgreSQL deployment. site.yml renders

@@ -16,7 +16,7 @@ PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and 
 |---|---|
 | `ansible/site.yml` | Builds the `pgtarget` VM: PostgreSQL 16 from Oracle Linux AppStream (or the PGDG repo), `pg_hba.conf`, the role, database, schemas and table, and optionally the GoldenGate ODBC DSN. Safe to re-run. |
 | `ansible/goldengate_install.yml` | Silent install of the GoldenGate for PostgreSQL software: checks the zip's SHA-256 against my software manifest, unzips it, fills in the response file template shipped in the zip (`INSTALL_OPTION=PostgreSQL`), runs `runInstaller -silent` as `oracle` and `orainstRoot.sh` as root. Safe to re-run. |
-| `ansible/goldengate_deploy.yml` + `ansible/oggca_pg_dep.rsp.j2` | Creates a new Service Manager and the `PG_DEP` deployment with `oggca.sh -silent` (non-secure, ports 7850 to 7854 on localhost, Service Manager registered as a system service). The admin password comes from Ansible Vault; the response file holding it is readable only by `oracle` and deleted after the run. Safe to re-run. |
+| `ansible/goldengate_deploy.yml` + `ansible/oggca_pg_dep.rsp.j2` | Creates a new Service Manager and the `PG_DEP` deployment with `oggca.sh -silent` (non-secure, ports 7850 to 7854 on localhost). The admin password comes from Ansible Vault; the response file holding it is readable only by `oracle` and deleted after the run. Safe to re-run. |
 | `ansible/group_vars/pgtarget/main.yml` | Non-secret settings. The password lives in an Ansible Vault file kept out of Git. |
 | `sql/` | Versioned, idempotent SQL: `000` role and database, `001` schemas, `002` target table. |
 | `goldengate/` | `REPPGNEW.prm` and `pg_dep_setup.oby` for the PostgreSQL deployment. |
@@ -76,7 +76,7 @@ ansible-playbook -i inventory.ini goldengate_deploy.yml --ask-become-pass --ask-
 | Service Manager / Admin / Distribution / Receiver / Metrics | 7850 / 7851 / 7852 / 7853 / 7854 on `localhost` |
 | Folders | `/u01/app/ogg_pg_deploy/ServiceManager`, `/u01/app/ogg_pg_deploy/PG_DEP` |
 | Security | Non-secure, like my other lab deployments |
-| Start at boot | Service Manager registered as a system service (`registerServiceManager.sh` as root) |
+| Start at boot | Not set by `oggca` (see the incident row in the evidence log); added as a separate step |
 | GoldenGate schema | `ggadmin` |
 
 Then re-run `site.yml`: once the driver `datadirect/lib/ggpsql25.so` exists in the GoldenGate home, it writes `/u01/app/ogg_pg/odbc.ini` with the `GGTARGET` DSN. On a host without GoldenGate yet, that step is skipped. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
@@ -142,6 +142,7 @@ The new route doesn't touch EXTNEW or the existing targets. To remove it: stop a
 | GoldenGate install second run | `changed=0` | `ok=14 changed=0 failed=0` | 2026-12-13, same host |
 | Inventory registered | `/etc/oraInst.loc` points at the shared inventory | `inventory_loc=/u01/app/oraInventory`, `inst_group=oinstall` | 2026-12-13, `cat /etc/oraInst.loc` |
 | ODBC DSN written by `site.yml` | `odbc.ini` with `GGTARGET` pointing at the shipped DataDirect driver | `ok=19 changed=1 failed=0 skipped=3` (only the ODBC task changed; the 3 skips are the PGDG and firewall tasks, off by design). File has `Driver=/u01/app/ogg_pg/datadirect/lib/ggpsql25.so`, `Database=ggtarget`, `HostName=localhost`, `PortNumber=5432` | 2026-12-13, `site.yml` on `pgtarget`, `cat /u01/app/ogg_pg/odbc.ini` |
+| First `goldengate_deploy.yml` run (failed, rolled back) | Deployment created | All create steps succeeded (start and verify Service Manager, add admin user, install plugin service, create and verify `PG_DEP`). The final "register Service Manager as a system service" step stops the deployment first; Distribution and Receiver took longer than the 20-second stop timeout, so `oggca` rolled back (`INS-85038`). Fix: `REGISTER_SERVICEMANAGER_AS_A_SERVICE=false`, start-at-boot handled separately; playbook now also fails on `[FATAL]` even when `oggca` exits 0. Response file was deleted as designed | 2026-12-13, `OGGCAConfigActions2026-12-13_07-10-54AM`, `ServiceManager.log` |
 | Row count at instantiation SCN | PostgreSQL = Oracle | | |
 | Insert 900301 | PASS on all three targets | | |
 | Update 900301 | PASS on all three targets | | |
