@@ -5,6 +5,7 @@
 #   ansible-vault create group_vars/pgtarget/vault.yml
 # with the content:
 #   pg_ggadmin_password: "<choose one>"
+#   ogg_pg_admin_password: "<GoldenGate admin password>"
 
 pg_major: 16
 
@@ -51,6 +52,27 @@ ogg_pg_zip: V1054822-01.zip
 ogg_pg_zip_sha256: d00ffede511cc44d2946ba0652a3216162b5bc18da9a24bbe47739c370de2cd8
 ogg_pg_shiphome: ggs_Linux_x64_PostgreSQL_services_shiphome
 ogg_pg_install_option: PostgreSQL
+
+# PG_DEP deployment (goldengate_deploy.yml). A new Service Manager on this host,
+# non-secure like my other lab deployments, registered as a system service.
+# Ports continue my lab numbering: hub 7820s, stb23ai DEP2 7830s, MSSQL_DEP 7840s.
+# Services listen on localhost only; the hub will reach the Receiver through an
+# SSH tunnel, the same design as MSSQL_DEP. The admin password lives in the vault
+# file as ogg_pg_admin_password.
+ogg_pg_dep_name: PG_DEP
+ogg_pg_admin_user: oggadmin
+ogg_pg_deploy_base: /u01/app/ogg_pg_deploy
+ogg_pg_sm_home: "{{ ogg_pg_deploy_base }}/ServiceManager"
+ogg_pg_dep_home: "{{ ogg_pg_deploy_base }}/{{ ogg_pg_dep_name }}"
+ogg_pg_listen_host: localhost
+ogg_pg_ports:
+  servicemanager: 7850
+  admin: 7851
+  distribution: 7852
+  receiver: 7853
+  metrics: 7854
+ogg_pg_register_service: true
+ogg_pg_schema: ggadmin
 
 # ODBC DSN for the GoldenGate for PostgreSQL deployment. site.yml renders
 # {{ ogg_pg_home }}/odbc.ini once ogg_pg_odbc_driver is set. The driver ships

@@ -16,6 +16,7 @@ PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and 
 |---|---|
 | `ansible/site.yml` | Builds the `pgtarget` VM: PostgreSQL 16 from Oracle Linux AppStream (or the PGDG repo), `pg_hba.conf`, the role, database, schemas and table, and optionally the GoldenGate ODBC DSN. Safe to re-run. |
 | `ansible/goldengate_install.yml` | Silent install of the GoldenGate for PostgreSQL software: checks the zip's SHA-256 against my software manifest, unzips it, fills in the response file template shipped in the zip (`INSTALL_OPTION=PostgreSQL`), runs `runInstaller -silent` as `oracle` and `orainstRoot.sh` as root. Safe to re-run. |
+| `ansible/goldengate_deploy.yml` + `ansible/oggca_pg_dep.rsp.j2` | Creates a new Service Manager and the `PG_DEP` deployment with `oggca.sh -silent` (non-secure, ports 7850 to 7854 on localhost, Service Manager registered as a system service). The admin password comes from Ansible Vault; the response file holding it is readable only by `oracle` and deleted after the run. Safe to re-run. |
 | `ansible/group_vars/pgtarget/main.yml` | Non-secret settings. The password lives in an Ansible Vault file kept out of Git. |
 | `sql/` | Versioned, idempotent SQL: `000` role and database, `001` schemas, `002` target table. |
 | `goldengate/` | `REPPGNEW.prm` and `pg_dep_setup.oby` for the PostgreSQL deployment. |
@@ -62,7 +63,23 @@ ansible-playbook -i inventory.ini goldengate_install.yml --ask-become-pass --ask
 
 The playbook stops before installing if the zip's SHA-256 doesn't match `ogg_pg_zip_sha256`. The response file it writes to `/u01/software/ogg_pg_install.rsp` holds no passwords: a software-only install needs four values, the same as my GoldenGate for SQL Server install file.
 
-Then create the `PG_DEP` deployment with `oggca.sh`. Then re-run `site.yml`: once the driver `datadirect/lib/ggpsql25.so` exists in the GoldenGate home, it writes `/u01/app/ogg_pg/odbc.ini` with the `GGTARGET` DSN. On a host without GoldenGate yet, that step is skipped. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
+Then create the Service Manager and `PG_DEP` deployment silently. Add the GoldenGate admin password to the vault first (at least 12 characters with upper case, lower case, a digit and a special character):
+
+```bash
+ansible-vault edit group_vars/pgtarget/vault.yml      # add: ogg_pg_admin_password: "..."
+ansible-playbook -i inventory.ini goldengate_deploy.yml --ask-become-pass --ask-vault-pass
+ansible-playbook -i inventory.ini goldengate_deploy.yml --ask-become-pass --ask-vault-pass   # expect changed=0
+```
+
+| Setting | Value |
+|---|---|
+| Service Manager / Admin / Distribution / Receiver / Metrics | 7850 / 7851 / 7852 / 7853 / 7854 on `localhost` |
+| Folders | `/u01/app/ogg_pg_deploy/ServiceManager`, `/u01/app/ogg_pg_deploy/PG_DEP` |
+| Security | Non-secure, like my other lab deployments |
+| Start at boot | Service Manager registered as a system service (`registerServiceManager.sh` as root) |
+| GoldenGate schema | `ggadmin` |
+
+Then re-run `site.yml`: once the driver `datadirect/lib/ggpsql25.so` exists in the GoldenGate home, it writes `/u01/app/ogg_pg/odbc.ini` with the `GGTARGET` DSN. On a host without GoldenGate yet, that step is skipped. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
 
 In the Admin Client connected to `PG_DEP`:
 
