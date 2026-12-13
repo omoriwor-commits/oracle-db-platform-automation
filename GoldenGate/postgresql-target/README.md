@@ -130,6 +130,26 @@ The new route doesn't touch EXTNEW or the existing targets. To remove it: stop a
 - The table DDL was mapped by hand, not with a schema conversion tool.
 - `ggadmin` owns the `hola` schema to keep the lab simple. Tightening this to least privilege is a follow-up.
 
+## Rebuild from scratch (2026-12-13)
+
+To prove the build is reproducible, I made a full clone of the `pgtarget` VM (new IP 192.168.4.116, original powered off) and removed everything the playbooks create: the PostgreSQL packages and data folder, the GoldenGate home, the deployment folders, the Oracle inventory and `/etc/oraInst.loc`. I kept only the installer zip in `/u01/software` (the `acl` package also stayed installed). Then I rebuilt it, recording the whole session with `script` and `ANSIBLE_LOG_PATH`.
+
+| # | Step | Recap | Time |
+|---|---|---|---|
+| 1 | `site.yml`: PostgreSQL 16, `pg_hba`, `ggadmin`, `ggtarget`, schemas, `hola.test1` | `ok=19 changed=9 failed=0 skipped=4` | 0m50s |
+| 2 | `goldengate_install.yml`: checksum, unzip, silent `runInstaller`, `orainstRoot.sh` | `ok=16 changed=6 failed=0` | 3m42s |
+| 3 | `goldengate_deploy.yml`: Service Manager and `PG_DEP` via silent `oggca` | `ok=12 changed=4 failed=0 skipped=2` | 1m38s |
+| 4 | `site.yml` again: writes `odbc.ini` now that the driver exists | `ok=19 changed=1 failed=0 skipped=3` | 1m05s |
+| 5 | Manual: `ODBCINI` added in the Service Manager console; `PG_DEP` stopped and started through the REST API (`PATCH /services/v2/deployments/PG_DEP`, status `stopped` then `running`) | New `adminsrvr` started 15:47:34 with `ODBCINI=/u01/app/ogg_pg/odbc.ini` | |
+| 6 | Manual, Admin Client: credential, login, checkpoint table | `OGG-15114 Credential store altered`; "Successfully logged into database"; `OGG-08100 Checkpoint table ggadmin.ggs_checkpoint exists` | |
+| 7 | Re-run `goldengate_install.yml` | `ok=14 changed=0 failed=0` | |
+| 8 | Re-run `goldengate_deploy.yml` | `ok=8 changed=0 failed=0` | |
+| 9 | Re-run `site.yml` | `ok=19 changed=0 failed=0` | |
+
+The four playbooks took about 7 minutes 15 seconds in total, from a machine with no PostgreSQL or GoldenGate to a running deployment. The three re-runs changed nothing. The terminal recording and Ansible log are kept privately; a password check on the logs found no password values.
+
+Steps 5 and 6 are still manual. They are next to be automated, using the same REST call that worked here.
+
 ## Evidence log
 
 | Check | Expected | Result | Evidence |
