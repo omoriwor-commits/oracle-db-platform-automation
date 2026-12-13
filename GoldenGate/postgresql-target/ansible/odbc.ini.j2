@@ -1,9 +1,15 @@
+# Managed by site.yml. GoldenGate for PostgreSQL reads this file through the
+# ODBCINI environment variable set on the PG_DEP deployment.
+[ODBC Data Sources]
+{{ ogg_pg_odbc_dsn }}=Oracle GoldenGate PostgreSQL Wire Protocol
+
 [ODBC]
 IANAAppCodePage=106
-InstallDir={{ ogg_pg_home }}
+InstallDir={{ ogg_pg_home }}/datadirect
 
 [{{ ogg_pg_odbc_dsn }}]
-Driver={{ ogg_pg_home }}/lib/{{ ogg_pg_odbc_driver }}
+Driver={{ ogg_pg_home }}/datadirect/lib/{{ ogg_pg_odbc_driver }}
+Description=Oracle GoldenGate PostgreSQL Wire Protocol
 Database=ggtarget
 HostName=localhost
 PortNumber=5432

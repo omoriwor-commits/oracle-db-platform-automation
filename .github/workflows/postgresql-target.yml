@@ -85,7 +85,10 @@ jobs:
         run: ansible-galaxy collection install -r requirements.yml
       - name: Syntax check
         working-directory: GoldenGate/postgresql-target/ansible
-        run: ansible-playbook -i inventory.example.ini --syntax-check site.yml
+        run: |
+          ansible-playbook -i inventory.example.ini --syntax-check site.yml
+          ansible-playbook -i inventory.example.ini --syntax-check goldengate_install.yml
+          ansible-playbook -i inventory.example.ini --syntax-check goldengate_deploy.yml
 
   python:
     name: Validation script tests

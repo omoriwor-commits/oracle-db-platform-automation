@@ -164,15 +164,25 @@
       register: sql_schema
       changed_when: false
 
+    - name: Look for the GoldenGate for PostgreSQL ODBC driver
+      ansible.builtin.stat:
+        path: "{{ ogg_pg_home }}/datadirect/lib/{{ ogg_pg_odbc_driver }}"
+      register: ogg_pg_driver
+      when:
+        - ogg_pg_home is defined
+        - ogg_pg_odbc_driver is defined
+
+    # Skipped on a fresh host until goldengate_install.yml has installed the software.
     - name: Render the ODBC DSN for GoldenGate for PostgreSQL
       ansible.builtin.template:
         src: odbc.ini.j2
         dest: "{{ ogg_pg_home }}/odbc.ini"
         owner: "{{ ogg_pg_odbc_owner }}"
+        group: "{{ ogg_os_group }}"
         mode: "0644"
       when:
-        - ogg_pg_home is defined
-        - ogg_pg_odbc_driver is defined
+        - ogg_pg_driver.stat is defined
+        - ogg_pg_driver.stat.exists
 
   handlers:
     - name: Reload PostgreSQL

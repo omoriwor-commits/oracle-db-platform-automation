@@ -1,0 +1,128 @@
+---
+# Creates the Service Manager and the PG_DEP deployment on pgtarget with
+# oggca.sh -silent. Run after goldengate_install.yml.
+#
+# The admin password comes from Ansible Vault (ogg_pg_admin_password in
+# group_vars/pgtarget/vault.yml). The response file holding it is written
+# readable only by the software owner and deleted after oggca.sh runs,
+# whether it succeeds or fails.
+#
+# Run from a control node:
+#   ansible-playbook -i inventory.ini goldengate_deploy.yml --ask-become-pass --ask-vault-pass
+# A second run should report no changes.
+
+- name: GoldenGate for PostgreSQL deployment
+  hosts: pgtarget
+  become: true
+
+  vars:
+    ogg_pg_dep_rsp: "{{ ogg_stage_dir }}/oggca_{{ ogg_pg_dep_name }}.rsp"
+    ogg_pg_dep_marker: "{{ ogg_pg_dep_home }}/etc/conf"
+
+  tasks:
+    - name: Check the GoldenGate for PostgreSQL software is installed
+      ansible.builtin.stat:
+        path: "{{ ogg_pg_home }}/bin/oggca.sh"
+      register: ogg_oggca
+
+    - name: Stop if goldengate_install.yml has not run yet
+      ansible.builtin.assert:
+        that:
+          - ogg_oggca.stat.exists
+        fail_msg: "{{ ogg_pg_home }}/bin/oggca.sh not found. Run goldengate_install.yml first."
+        quiet: true
+
+    - name: Check the admin password is supplied from Ansible Vault
+      ansible.builtin.assert:
+        that:
+          - ogg_pg_admin_password is defined
+        fail_msg: >-
+          ogg_pg_admin_password was not found. Add it with
+          ansible-vault edit group_vars/pgtarget/vault.yml.
+
+    - name: Check the admin password suits GoldenGate's strong password policy
+      ansible.builtin.assert:
+        that:
+          - ogg_pg_admin_password | length >= 12
+          - ogg_pg_admin_password is search('[A-Z]')
+          - ogg_pg_admin_password is search('[a-z]')
+          - ogg_pg_admin_password is search('[0-9]')
+          - ogg_pg_admin_password is search('[^A-Za-z0-9]')
+        fail_msg: >-
+          ogg_pg_admin_password needs at least 12 characters with an upper-case letter,
+          a lower-case letter, a digit and a special character.
+        success_msg: "Admin password meets the policy"
+        quiet: true
+
+    - name: Check whether the deployment already exists
+      ansible.builtin.stat:
+        path: "{{ ogg_pg_dep_marker }}"
+      register: ogg_dep
+
+    - name: Create the deployment base folder
+      ansible.builtin.file:
+        path: "{{ ogg_pg_deploy_base }}"
+        state: directory
+        owner: "{{ ogg_os_user }}"
+        group: "{{ ogg_os_group }}"
+        mode: "0755"
+
+    - name: Create the Service Manager and deployment
+      when: not ogg_dep.stat.exists
+      block:
+        - name: Write the oggca response file (readable by the software owner only)
+          ansible.builtin.template:
+            src: oggca_pg_dep.rsp.j2
+            dest: "{{ ogg_pg_dep_rsp }}"
+            owner: "{{ ogg_os_user }}"
+            group: "{{ ogg_os_group }}"
+            mode: "0600"
+          no_log: true
+
+        # oggca refuses root, like the installer. runuser -l switches to the owner.
+        - name: Run oggca.sh in silent mode as the software owner
+          ansible.builtin.command:
+            argv:
+              - runuser
+              - -l
+              - "{{ ogg_os_user }}"
+              - -c
+              - "{{ ogg_pg_home }}/bin/oggca.sh -silent -responseFile {{ ogg_pg_dep_rsp }}"
+            creates: "{{ ogg_pg_dep_marker }}"
+          register: ogg_oggca_run
+          # oggca can exit 0 even when setup fails, so also check its own verdict.
+          failed_when: >-
+            ogg_oggca_run.rc != 0 or
+            '[FATAL]' in ogg_oggca_run.stdout or
+            'overall status as Failed' in ogg_oggca_run.stdout
+
+        - name: Show the oggca output
+          ansible.builtin.debug:
+            var: ogg_oggca_run.stdout_lines
+
+        - name: Register the Service Manager as a system service (root)
+          ansible.builtin.command: "{{ ogg_pg_sm_home }}/bin/registerServiceManager.sh"
+          register: ogg_register
+          when: ogg_pg_register_service | bool
+
+        - name: Show the registration output
+          ansible.builtin.debug:
+            var: ogg_register.stdout_lines
+          when: ogg_pg_register_service | bool
+
+      always:
+        - name: Delete the response file that holds the admin password
+          ansible.builtin.file:
+            path: "{{ ogg_pg_dep_rsp }}"
+            state: absent
+
+    - name: Wait for the Service Manager and deployment services to listen
+      ansible.builtin.wait_for:
+        host: "{{ ogg_pg_listen_host }}"
+        port: "{{ item }}"
+        timeout: 180
+      loop:
+        - "{{ ogg_pg_ports.servicemanager }}"
+        - "{{ ogg_pg_ports.admin }}"
+        - "{{ ogg_pg_ports.distribution }}"
+        - "{{ ogg_pg_ports.receiver }}"
