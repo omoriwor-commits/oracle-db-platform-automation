@@ -146,7 +146,7 @@ To prove the build is reproducible, I made a full clone of the `pgtarget` VM (ne
 | 8 | Re-run `goldengate_deploy.yml` | `ok=8 changed=0 failed=0` | |
 | 9 | Re-run `site.yml` | `ok=19 changed=0 failed=0` | |
 
-The four playbooks took about 7 minutes 15 seconds in total, from a machine with no PostgreSQL or GoldenGate to a running deployment. The three re-runs changed nothing. The terminal recording and Ansible log are kept privately; a password check on the logs found no password values.
+The four playbooks took about 7 minutes 15 seconds in total, from a machine with no PostgreSQL or GoldenGate to a running deployment. The three re-runs changed nothing. The terminal recording and Ansible log are kept privately.
 
 Steps 5 and 6 are still manual. They are next to be automated, using the same REST call that worked here.
 
