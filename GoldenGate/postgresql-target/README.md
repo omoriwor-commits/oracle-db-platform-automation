@@ -15,6 +15,7 @@ PostgreSQL becomes a third branch off the same `xn` trail as my Oracle 26ai and 
 | Path | What it does |
 |---|---|
 | `ansible/site.yml` | Builds the `pgtarget` VM: PostgreSQL 16 from Oracle Linux AppStream (or the PGDG repo), `pg_hba.conf`, the role, database, schemas and table, and optionally the GoldenGate ODBC DSN. Safe to re-run. |
+| `ansible/goldengate_install.yml` | Silent install of the GoldenGate for PostgreSQL software: checks the zip's SHA-256 against my software manifest, unzips it, fills in the response file template shipped in the zip (`INSTALL_OPTION=PostgreSQL`), runs `runInstaller -silent` as `oracle` and `orainstRoot.sh` as root. Safe to re-run. |
 | `ansible/group_vars/pgtarget/main.yml` | Non-secret settings. The password lives in an Ansible Vault file kept out of Git. |
 | `sql/` | Versioned, idempotent SQL: `000` role and database, `001` schemas, `002` target table. |
 | `goldengate/` | `REPPGNEW.prm` and `pg_dep_setup.oby` for the PostgreSQL deployment. |
@@ -52,7 +53,16 @@ Before the first run, make the column types in `sql/002_hola_test1.sql` match `D
 
 ### 2. Install GoldenGate for PostgreSQL
 
-Install the separate GoldenGate for PostgreSQL build on `pgtarget` and create the `PG_DEP` deployment with `oggca.sh`. Then set `ogg_pg_home` and `ogg_pg_odbc_driver` in `group_vars/pgtarget/main.yml` (take the driver file name from the PostgreSQL chapter of the GoldenGate docs for your release) and re-run the playbook to render `odbc.ini`. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
+Copy `V1054822-01.zip` (GoldenGate 26ai for PostgreSQL) from the software depot to `/u01/software` on `pgtarget`, then install the software silently:
+
+```bash
+ansible-playbook -i inventory.ini goldengate_install.yml --ask-become-pass --ask-vault-pass
+ansible-playbook -i inventory.ini goldengate_install.yml --ask-become-pass --ask-vault-pass   # expect changed=0
+```
+
+The playbook stops before installing if the zip's SHA-256 doesn't match `ogg_pg_zip_sha256`. The response file it writes to `/u01/software/ogg_pg_install.rsp` holds no passwords: a software-only install needs four values, the same as my GoldenGate for SQL Server install file.
+
+Then create the `PG_DEP` deployment with `oggca.sh`. Set `ogg_pg_odbc_driver` in `group_vars/pgtarget/main.yml` (the driver file name in the installed home's `lib` folder) and re-run `site.yml` to render `odbc.ini`. Point `ODBCINI` for `PG_DEP` at that file in Service Manager and restart the deployment.
 
 In the Admin Client connected to `PG_DEP`:
 

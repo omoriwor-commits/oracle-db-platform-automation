@@ -1,0 +1,148 @@
+---
+# Silent install of the GoldenGate 26ai for PostgreSQL software on pgtarget.
+# Same method as my GoldenGate for SQL Server install on stb23ai: runInstaller
+# with a response file that sets four values. The playbook fills in the
+# template shipped inside the zip, so the response file always matches the
+# installer's own schema version.
+#
+# Before the first run, copy the zip from my software depot to
+# {{ ogg_stage_dir }} on pgtarget. The playbook checks its SHA-256.
+#
+# Run from a control node:
+#   ansible-playbook -i inventory.ini goldengate_install.yml --ask-become-pass --ask-vault-pass
+# A second run should report no changes.
+#
+# This installs the software only. The PG_DEP deployment (oggca.sh) is a
+# separate step.
+
+- name: GoldenGate for PostgreSQL software
+  hosts: pgtarget
+  become: true
+
+  vars:
+    ogg_pg_zip_path: "{{ ogg_stage_dir }}/{{ ogg_pg_zip }}"
+    ogg_pg_installer: "{{ ogg_stage_dir }}/{{ ogg_pg_shiphome }}/Disk1/runInstaller"
+    ogg_pg_rsp_template: "{{ ogg_stage_dir }}/{{ ogg_pg_shiphome }}/Disk1/response/oggcore.rsp"
+    ogg_pg_rsp: "{{ ogg_stage_dir }}/ogg_pg_install.rsp"
+
+  tasks:
+    - name: Check the host is an EL9 release
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'RedHat'
+          - ansible_facts['distribution_major_version'] == '9'
+        fail_msg: "This playbook targets EL9; found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}."
+
+    - name: Install the tools the install needs
+      ansible.builtin.dnf:
+        name: [unzip, acl]
+        state: present
+
+    - name: Create the install group
+      ansible.builtin.group:
+        name: "{{ ogg_os_group }}"
+        state: present
+
+    - name: Create the software owner
+      ansible.builtin.user:
+        name: "{{ ogg_os_user }}"
+        group: "{{ ogg_os_group }}"
+        create_home: true
+        state: present
+
+    - name: Create the staging, inventory and GoldenGate home folders
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ ogg_os_user }}"
+        group: "{{ ogg_os_group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ ogg_stage_dir }}", mode: "0775" }
+        - { path: "{{ ogg_inventory }}", mode: "0770" }
+        - { path: "{{ ogg_pg_home }}", mode: "0755" }
+
+    - name: Look for the GoldenGate for PostgreSQL zip
+      ansible.builtin.stat:
+        path: "{{ ogg_pg_zip_path }}"
+        checksum_algorithm: sha256
+      register: ogg_zip
+
+    - name: Check the zip is present and is the exact file in my software manifest
+      ansible.builtin.assert:
+        that:
+          - ogg_zip.stat.exists
+          - ogg_zip.stat.checksum == ogg_pg_zip_sha256
+        fail_msg: >-
+          {{ ogg_pg_zip_path }} is missing or its SHA-256 does not match ogg_pg_zip_sha256.
+          Copy {{ ogg_pg_zip }} from the software depot and check it against the manifest.
+        success_msg: "{{ ogg_pg_zip }} checksum matches"
+
+    - name: Unzip the installer once
+      ansible.builtin.unarchive:
+        src: "{{ ogg_pg_zip_path }}"
+        dest: "{{ ogg_stage_dir }}"
+        remote_src: true
+        owner: "{{ ogg_os_user }}"
+        group: "{{ ogg_os_group }}"
+        creates: "{{ ogg_pg_installer }}"
+
+    - name: Copy the shipped response file template once
+      ansible.builtin.copy:
+        src: "{{ ogg_pg_rsp_template }}"
+        dest: "{{ ogg_pg_rsp }}"
+        remote_src: true
+        force: false
+        owner: "{{ ogg_os_user }}"
+        group: "{{ ogg_os_group }}"
+        mode: "0640"
+
+    - name: Set the four install values in the response file
+      ansible.builtin.lineinfile:
+        path: "{{ ogg_pg_rsp }}"
+        regexp: "^{{ item.key }}="
+        line: "{{ item.key }}={{ item.value }}"
+      loop: "{{ ogg_pg_rsp_values | dict2items }}"
+      vars:
+        ogg_pg_rsp_values:
+          INSTALL_OPTION: "{{ ogg_pg_install_option }}"
+          SOFTWARE_LOCATION: "{{ ogg_pg_home }}"
+          INVENTORY_LOCATION: "{{ ogg_inventory }}"
+          UNIX_GROUP_NAME: "{{ ogg_os_group }}"
+
+    - name: Run the silent install (skipped once the home is installed)
+      ansible.builtin.command:
+        argv:
+          - "{{ ogg_pg_installer }}"
+          - -silent
+          - -waitforcompletion
+          - -responseFile
+          - "{{ ogg_pg_rsp }}"
+        creates: "{{ ogg_pg_home }}/bin/oggca.sh"
+      become_user: "{{ ogg_os_user }}"
+      register: ogg_install
+      # The Oracle installer can return 6 when it finishes with warnings.
+      failed_when: (ogg_install.rc | default(0)) not in [0, 6]
+
+    - name: Show the installer output when it ran
+      ansible.builtin.debug:
+        var: ogg_install.stdout_lines
+      when: ogg_install is changed
+
+    - name: Register the inventory as root (first Oracle product on this host only)
+      ansible.builtin.command: "{{ ogg_inventory }}/orainstRoot.sh"
+      args:
+        creates: /etc/oraInst.loc
+        removes: "{{ ogg_inventory }}/orainstRoot.sh"
+
+    - name: Check the GoldenGate home is installed
+      ansible.builtin.stat:
+        path: "{{ ogg_pg_home }}/bin/oggca.sh"
+      register: ogg_oggca
+
+    - name: Confirm oggca.sh is present
+      ansible.builtin.assert:
+        that:
+          - ogg_oggca.stat.exists
+        fail_msg: "{{ ogg_pg_home }}/bin/oggca.sh not found. Check the installer log under {{ ogg_inventory }}/logs."
+        success_msg: "GoldenGate for PostgreSQL is installed in {{ ogg_pg_home }}"

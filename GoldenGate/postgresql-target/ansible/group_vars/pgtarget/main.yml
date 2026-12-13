@@ -38,11 +38,23 @@ pg_sql_dir: /var/lib/pgsql/ggtarget-sql
 # remote administration.
 pg_open_firewall: false
 
+# GoldenGate for PostgreSQL software install (goldengate_install.yml).
+# Layout matches my other GoldenGate hosts: owner oracle, group oinstall,
+# inventory /u01/app/oraInventory. The zip name and checksum come from the
+# software manifest; update both together when moving to a new release.
+ogg_os_user: oracle
+ogg_os_group: oinstall
+ogg_inventory: /u01/app/oraInventory
+ogg_pg_home: /u01/app/ogg_pg
+ogg_stage_dir: /u01/software
+ogg_pg_zip: V1054822-01.zip
+ogg_pg_zip_sha256: d00ffede511cc44d2946ba0652a3216162b5bc18da9a24bbe47739c370de2cd8
+ogg_pg_shiphome: ggs_Linux_x64_PostgreSQL_services_shiphome
+ogg_pg_install_option: PostgreSQL
+
 # Optional: render the ODBC DSN for the GoldenGate for PostgreSQL deployment.
-# Leave these unset until GoldenGate for PostgreSQL is installed, then set both.
-# Take the driver file name from the PostgreSQL chapter of the GoldenGate docs
-# for your release.
-# ogg_pg_home: /u01/app/ogg_pg
-# ogg_pg_odbc_driver: "<driver file name from the docs>"
+# site.yml renders odbc.ini only once ogg_pg_odbc_driver is set. Take the
+# driver file name from the lib folder of the installed home.
+# ogg_pg_odbc_driver: "<driver file name>"
 ogg_pg_odbc_dsn: GGTARGET
-ogg_pg_odbc_owner: oracle
+ogg_pg_odbc_owner: "{{ ogg_os_user }}"
