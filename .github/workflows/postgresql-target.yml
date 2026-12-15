@@ -89,6 +89,7 @@ jobs:
           ansible-playbook -i inventory.example.ini --syntax-check site.yml
           ansible-playbook -i inventory.example.ini --syntax-check goldengate_install.yml
           ansible-playbook -i inventory.example.ini --syntax-check goldengate_deploy.yml
+          ansible-playbook -i inventory.example.ini --syntax-check teardown.yml
 
   python:
     name: Validation script tests
