@@ -1,0 +1,138 @@
+---
+# Removes everything site.yml, goldengate_install.yml and goldengate_deploy.yml
+# built on a host, so the build can be repeated from code (see ../REBUILD.md).
+#
+# DESTRUCTIVE: deletes the PostgreSQL data directory, the GoldenGate home,
+# the deployment and the Oracle inventory. Only for a lab host with no other
+# Oracle products and no data worth keeping.
+#
+# It refuses to run unless you name the host you mean, so it cannot hit the
+# wrong VM by accident:
+#   ansible-playbook -i inventory.ini teardown.yml -e confirm_teardown=pgrebuild
+#
+# Kept on purpose: the installer zip in the staging folder (the install
+# playbook checks its SHA-256 again), the repo, the vault and the inventory file.
+# The oracle user and oinstall group are kept unless -e teardown_remove_user=true.
+
+- name: Tear down the PostgreSQL GoldenGate target
+  hosts: pgtarget
+  become: true
+
+  vars:
+    teardown_remove_user: false
+
+  tasks:
+    - name: Refuse to run unless the target host is named on the command line
+      ansible.builtin.assert:
+        that:
+          - confirm_teardown is defined
+          - confirm_teardown == ansible_facts['hostname']
+        fail_msg: >-
+          Refusing to tear down {{ ansible_facts['hostname'] }}. If you really mean this host, run again with
+          -e confirm_teardown={{ ansible_facts['hostname'] }}
+        success_msg: "Confirmed: tearing down {{ ansible_facts['hostname'] }}"
+
+    - name: Work out the PostgreSQL layout in use
+      ansible.builtin.set_fact:
+        pg_data_dir: "{{ pg_layouts[pg_source].data_dir }}"
+        pg_service: "{{ pg_layouts[pg_source].service }}"
+        pg_packages: "{{ pg_layouts[pg_source].packages }}"
+
+    # GoldenGate services can take longer than a normal stop on a small VM
+    # (seen on 2026-12-13), so they are killed outright. Nothing is kept.
+    - name: Stop every process running from the GoldenGate home
+      ansible.builtin.command: pkill -9 -f "{{ ogg_pg_home }}/bin/"
+      register: ogg_kill
+      changed_when: ogg_kill.rc == 0
+      failed_when: ogg_kill.rc not in [0, 1]
+
+    - name: Wait until no GoldenGate process is left
+      ansible.builtin.command: pgrep -f "{{ ogg_pg_home }}/bin/"
+      register: ogg_left
+      changed_when: false
+      failed_when: false
+      until: ogg_left.rc == 1
+      retries: 10
+      delay: 3
+
+    - name: Read the installed services
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable PostgreSQL
+      ansible.builtin.systemd:
+        name: "{{ pg_service }}"
+        state: stopped
+        enabled: false
+      when: (pg_service ~ '.service') in ansible_facts.services
+
+    - name: Remove the GoldenGate home, deployment, inventory and SQL staging folder
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ ogg_pg_deploy_base }}"
+        - "{{ ogg_pg_home }}"
+        - "{{ ogg_inventory }}"
+        - /etc/oraInst.loc
+        - "{{ pg_sql_dir }}"
+
+    - name: Find unzipped installer files and old response files in the staging folder
+      ansible.builtin.find:
+        paths: "{{ ogg_stage_dir }}"
+        file_type: any
+        excludes: "{{ ogg_pg_zip }}"
+      register: ogg_stage_items
+
+    - name: Remove them, keeping only the installer zip
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ ogg_stage_items.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Remove the PostgreSQL packages
+      ansible.builtin.dnf:
+        name: "{{ pg_packages }}"
+        state: absent
+
+    - name: Reset the PostgreSQL AppStream module
+      ansible.builtin.command: dnf -y module reset postgresql
+      register: pg_module_reset
+      changed_when: "'Resetting modules' in pg_module_reset.stdout"
+      when: pg_source == 'appstream'
+
+    - name: Remove the PostgreSQL data directory
+      ansible.builtin.file:
+        path: "{{ pg_data_dir }}"
+        state: absent
+
+    # Off by default: you are often logged in as oracle. force removes the
+    # account even while that login is open (userdel --force).
+    - name: Remove the software owner
+      ansible.builtin.user:
+        name: "{{ ogg_os_user }}"
+        state: absent
+        remove: true
+        force: true
+      when: teardown_remove_user | bool
+
+    - name: Remove the install group
+      ansible.builtin.group:
+        name: "{{ ogg_os_group }}"
+        state: absent
+      when: teardown_remove_user | bool
+
+    - name: Check nothing is listening on the PostgreSQL or GoldenGate ports
+      ansible.builtin.wait_for:
+        host: "{{ item.host }}"
+        port: "{{ item.port }}"
+        state: stopped
+        timeout: 30
+      loop:
+        - { host: 127.0.0.1, port: 5432 }
+        - { host: "{{ ogg_pg_listen_host }}", port: "{{ ogg_pg_ports.servicemanager }}" }
+        - { host: "{{ ogg_pg_listen_host }}", port: "{{ ogg_pg_ports.admin }}" }
+        - { host: "{{ ogg_pg_listen_host }}", port: "{{ ogg_pg_ports.receiver }}" }
+      loop_control:
+        label: "{{ item.port }}"
