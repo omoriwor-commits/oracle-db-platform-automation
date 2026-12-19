@@ -1,6 +1,6 @@
 # Oracle Database Platform — Master Roadmap
 
-**Version:** 1.2  
+**Version:** 1.3  
 **Status:** Baseline / controlling roadmap  
 **Target roles:** Database Migration Engineer / Cloud Database Engineer / Database Platform Engineer / Replication & CDC Engineer / Database Reliability Engineer (selective) / Cloud Infrastructure Engineer (selective)
 
@@ -65,6 +65,67 @@ The workstreams **4A/4B and 5A/5B are parallel, not assertions of simultaneous p
 Broader architecture, more heterogeneous sources/targets, deeper SRE security controls and advanced AI automation. **AWS is no longer held until Stage 4**; its core database modernization scope is moved to Stage 1 and Stage 2 alongside OCI.
 
 **Certifications:** OCI Architect Associate and Terraform Associate remain optional study goals, not credentials held or required project milestones.
+
+
+## 2027 focus — Secure real-time data platform engineering
+
+**Status:** Planned extension of the existing Oracle Database Platform Automation project, not a new project and not a claim of commercial production experience. The controlling stage order above remains in force; the quarters below are planning windows, not completion deadlines.
+
+**Objective:** Build on the existing Oracle DBA, Data Guard, RAC, RMAN and GoldenGate foundation to design, operate, integrate and secure a heterogeneous real-time data platform. GoldenGate remains the primary CDC specialization; AWS modernization remains the parallel workstream. Keep advanced work gated by demonstrated reliability, security and cost controls.
+
+### Reference architecture (target state, not yet deployed)
+
+```text
+Oracle 19c primary ---- Data Guard redo ----> physical standby
+        |
+        v
+GoldenGate Microservices / Oracle CDC
+        |-- Oracle 26ai target
+        |-- SQL Server 2022 target
+        |-- PostgreSQL 16 target (prove end-to-end apply)
+        +-- Kafka (planned event-stream integration)
+                |
+                +-- Analytics / lakehouse (optional)
+                        +-- Vector / RAG integration (optional, Phase II)
+
+Cross-cutting: least privilege, TLS, secrets/key lifecycle, audit evidence,
+               Ansible, Terraform, GitHub Actions, metrics and recovery testing.
+Parallel track: AWS DMS Full Load + CDC -> RDS for PostgreSQL.
+```
+
+GoldenGate capture must follow the active primary after a Data Guard role change. Verify source logging, capture checkpoint continuity, version/handler compatibility and licensing before adding targets. Do not assume the existing PostgreSQL deployment automation establishes end-to-end CDC, or that downstream Kafka/analytics consumers provide exactly-once delivery.
+
+### Competency and delivery plan
+
+| Window | Focus | Deliverable and gate |
+|---|---|---|
+| Q1 | Oracle and GoldenGate operational depth; OCI architecture; REST API/Python automation | Stabilize the existing local topology; publish repeatable restart, switchover and reconciliation tests; establish requirements, architecture decisions and resource budgets. |
+| Q2 | Heterogeneous CDC and infrastructure as code | Prove PostgreSQL target DML, consistency and recovery; validate Terraform/Ansible and CI changes; evaluate OCI GoldenGate managed deployment compatibility and cost before provisioning. Keep AWS DMS modernization in parallel per Stage 1. |
+| Q3 | Streaming and observability | After core CDC acceptance, integrate a supported GoldenGate Kafka handler/deployment; document topic schema, keys, ordering, replay and duplicate handling; build lag/error/health dashboards and alert tests. |
+| Q4 | Secure integrated data platform | Exercise cutover/rollback, failure scenarios and audit controls; publish architecture, requirements traceability, evidence matrix and demo. Explore lakehouse or vector/RAG consumption only after core gates and Phase 12 acceptance. |
+
+### Acceptance checklist
+
+- [ ] **Architecture:** Document source/target requirements, workload, compatibility, data classification, RTO/RPO and migration/cutover constraints; record design decisions and trade-offs.
+- [ ] **CDC correctness:** Validate INSERT/UPDATE/DELETE at every supported target; reconcile keys, counts and representative values at a defined consistency boundary; record DDL handling, unsupported types and schema evolution.
+- [ ] **Resilience:** Exercise process interruption, trail/checkpoint recovery, Data Guard role changes, target outage, replay and controlled rollback in the lab; record observed RTO/RPO and data-loss/duplicate outcomes.
+- [ ] **Automation:** Version Python/REST, Ansible and Terraform changes; prove idempotent rebuild where appropriate; use CI tests, approval gates and secret-safe evidence.
+- [ ] **Security and GRC:** Review least-privilege source/target and service accounts, encrypted transport, protected credentials and key rotation, network segmentation and audit logging; test denied access and map controls to evidence.
+- [ ] **Observability:** Measure capture/apply lag, process health, trail/backlog growth and failed transactions; demonstrate alerting and document incident diagnosis and recovery.
+- [ ] **Streaming:** Verify handler support, partition/key design, ordering assumptions, consumer replay, schema evolution and downstream reconciliation before claiming Kafka integration.
+- [ ] **Cost and evidence:** Prefer local/synthetic data; confirm pricing and quotas, set budget alerts and teardown criteria before cloud work. Publish dated sanitized tests and explicit limitations; distinguish planned, blocked, in progress and validated work.
+
+### Learning priorities
+
+1. Advanced Oracle/GoldenGate troubleshooting, recovery and architecture.
+2. OCI architecture and managed GoldenGate; API/Python automation and Terraform.
+3. PostgreSQL and SQL Server interoperability; Kafka event streaming.
+4. Security engineering, cryptography/key management, observability and governance.
+5. Lakehouse/analytics and Oracle 26ai vector search/RAG as optional advanced extensions; use supported, documented capabilities only.
+
+Apply graduate-level systems analysis, enterprise integration, project planning and cybersecurity concepts to lab design and control evidence where useful. Keep personal academic and employment details outside this public roadmap.
+
+**Reading / inspiration:** [Alex Lima — The GoldenGate Professional in 2027: Building the Skills for the Future (December 15, 2026)](https://alexlima.com/2026/12/15/the-goldengate-professional-in-2027-building-the-skills-for-the-future/). Treat forward-looking product capabilities as research topics until verified in Oracle's supported documentation and tested in the lab.
 
 
 ---
