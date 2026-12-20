@@ -2,7 +2,7 @@
 
 **Version:** 1.3  
 **Status:** Baseline / controlling roadmap  
-**Target roles:** Database Migration Engineer / Cloud Database Engineer / Database Platform Engineer / Replication & CDC Engineer / Database Reliability Engineer (selective) / Cloud Infrastructure Engineer (selective)
+**Target roles:** Database Migration Engineer / Cloud Database Engineer / Database Platform Engineer / Replication & CDC Engineer / Database Security Engineer / Database Reliability Engineer (selective) / Cloud Infrastructure Engineer (selective)
 
 > **Guiding question for every phase:**  
 > How does this help me provision, operate, secure, recover, monitor, or automate a database platform?
@@ -33,6 +33,7 @@ The initial target recommendation is **Amazon RDS for PostgreSQL**, subject to c
 | 1 | Shared foundation | Protect main; inventory local/cloud resources; establish OCI/AWS budgets, IAM/secret hygiene, cost/teardown, branch/PR rules and acceptance templates | 0, 2 | In progress |
 | 2 | Oracle reliability | Preserve 26ai RAC functional results, close compatibility/hardening Verify items, retain warnings and historical incident evidence | 10B, 1 | Functional build completed; follow-ups open |
 | 3 | Shared quality tooling | Schedule existing RAC/Data Guard checks; store dated results; PR checks with ShellCheck/Python tests/SQL checks | 1–3 (partial) | Scripts exist; integration/validation ongoing |
+| 3S | Database security (local lab) | DBSAT baseline, TDE, least-privilege review, Unified Auditing, Data Redaction and encrypted GoldenGate trails on the existing 26ai target; before/after evidence | 9B | Planned; can start now, no cloud cost |
 | 4A | OCI infrastructure | Terraform modules for VCN, secure subnet, compute/storage, remote state and reproducible apply/destroy; use Ansible when provisioning is verified | 4–6 | Planned |
 | 4B | AWS infrastructure | Terraform VPC, private database subnet/network policy, IAM/KMS/Secrets Manager and cost-controlled PostgreSQL target; reproducible apply/destroy | AWS extension, 5 | Planned |
 | 5A | OCI replication | Rebuild Oracle 26ai → Azure GoldenGate → SQL Server 2022 as cost permits; publish end-to-end DML, lag, restart and reconciliation evidence | 11 | Previous independent implementation complete; automated rebuild planned |
@@ -266,8 +267,34 @@ The pipeline should provision an ephemeral Oracle Database Free test database lo
 ### Phase 9A — Observability
 **Focus:** Prometheus, Grafana, Oracle/Linux metrics, database availability, tablespace usage, backup status, and alerting.
 
-### Phase 9B — Security
-**Focus:** Least privilege, secrets management, hardening, and pipeline/security scanning.
+### Phase 9B — Database Security
+
+**Focus:** Securing the databases I already run, starting with the Oracle 26ai GoldenGate target (`PDB23AI` on `pry23ai`), then the Oracle 19c Data Guard source. This also covers secrets management and pipeline scanning.
+
+**Why it's here:** Security is where database, data and replication work meet. These steps build directly on the GoldenGate pipeline in Phase 11 instead of starting a separate lab.
+
+**Build order:**
+
+1. **Baseline scan.** Run DBSAT (Oracle's Database Security Assessment Tool) against `PDB23AI` and keep the report as the "before" record.
+2. **Encryption at rest.** Configure a TDE keystore and encrypt a tablespace on `PDB23AI`. Confirm on disk that the datafile contents are encrypted, and check that `REPCUT` still applies changes.
+3. **Least privilege.** Use Privilege Analysis to capture what the GoldenGate and application accounts actually use, then revoke what they don't need. Re-run the pipeline to prove nothing broke.
+4. **Auditing.** Create a Unified Auditing policy for logons, privilege changes and access to one sensitive table. Trigger each event on purpose and show it in the audit trail.
+5. **Data Redaction.** Redact a sensitive test column for non-privileged users while keeping it readable to the owner.
+6. **Replication security.** Encrypt GoldenGate trail files and confirm the distribution path to SQL Server and PostgreSQL still works.
+7. **Rescan and compare.** Run DBSAT again and record what changed, what was fixed and what was accepted with a reason.
+8. **Source side (after 1–7 pass).** Repeat the relevant steps on the Oracle 19c Data Guard primary, keeping the standby and the `EXTTEST` Extract working throughout.
+
+**Evidence:** a runbook at `Oracle-DBA/runbooks/database-security-baseline.md` and dated records in `validation/`, using the same before/after format as the GoldenGate validation records. Redact hostnames, keystore passwords and key identifiers.
+
+**Licensing note:** TDE and Data Redaction (Advanced Security), Database Vault and Data Safe are separately licensed Oracle options in production. I use them here for lab learning only and say so in the docs.
+
+**Done when (9B):**
+- DBSAT before and after reports are committed, with every high-risk finding fixed or justified.
+- A TDE-encrypted tablespace on `PDB23AI` is verified on disk, and GoldenGate replication still passes INSERT/UPDATE/DELETE checks.
+- GoldenGate and application accounts run with reduced privileges, backed by Privilege Analysis output.
+- The audit policy captures each test event, and the evidence shows it.
+- Redaction behaves correctly for privileged and non-privileged users.
+- Trail encryption is enabled and replication to both targets still verifies.
 
 ### Phase 9C — Recovery Assurance
 **Recovery workflow:** RMAN scheduled backup → automated restore test → database validation → recovery report.
